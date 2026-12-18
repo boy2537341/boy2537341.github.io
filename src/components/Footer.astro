@@ -3,7 +3,7 @@
 import { IRONMAN } from '../data/ironman';
 import { AUTHOR, LINKEDIN_URL } from '../consts';
 const year = new Date().getFullYear();
-const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ day: d.day, title: d.title, url: d.url }));
+const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day ${d.day}${d.bonus ? '（番外）' : ''}`, title: d.title, url: d.url }));
 ---
 
 <footer>
@@ -22,7 +22,7 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ day: d.day, t
 	const btn = document.getElementById('lucky') as HTMLButtonElement | null;
 	const out = document.getElementById('lucky-out');
 	const raw = document.getElementById('lucky-pool')?.textContent || '[]';
-	const pool: { day: number; title: string; url: string }[] = JSON.parse(raw);
+	const pool: { label: string; title: string; url: string }[] = JSON.parse(raw);
 	if (btn && out && pool.length) {
 		btn.hidden = false;
 		let last = -1;
@@ -36,7 +36,7 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ day: d.day, t
 			a.href = p.url;
 			a.target = '_blank';
 			a.rel = 'noopener';
-			a.textContent = `Day ${p.day}：${p.title}`;
+			a.textContent = `${p.label}：${p.title}`;
 			out.append('抽到 ', a);
 		});
 	}

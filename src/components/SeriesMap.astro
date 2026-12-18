@@ -1,7 +1,7 @@
 ---
 // 鐵人賽 30 天地圖：每格連到 iThome 那一天的文章。
 // 有 JavaScript：點一下先在下方顯示標題（格子變紅），同一格再點一次才開文章；沒有 JavaScript：格子就是一般連結。
-// 第 29 篇不收錄，只留空格。
+// 第 29 篇不收錄，只留空格；完賽後的番外（bonus）另起一列。
 import { IRONMAN } from '../data/ironman';
 
 interface Props {
@@ -9,14 +9,17 @@ interface Props {
 	id?: string;
 }
 const { heading = '鐵人賽 30 天地圖', id = 'series-map' } = Astro.props;
+const main = IRONMAN.filter((d) => !d.bonus);
+const bonus = IRONMAN.filter((d) => d.bonus && d.title && d.url);
 const first = IRONMAN.find((d) => d.title && d.url)!;
+const label = (d: { day: number; bonus?: boolean }) => `Day ${d.day}${d.bonus ? '（番外）' : ''}`;
 ---
 
 <section class="series-map" id={id} data-series-map>
 	<h2>{heading}</h2>
 	<div class="grid">
 		{
-			IRONMAN.map((d) =>
+			main.map((d) =>
 				d.title && d.url ? (
 					<a
 						class:list={['cell', { on: d.day === first.day }]}
@@ -25,7 +28,8 @@ const first = IRONMAN.find((d) => d.title && d.url)!;
 						rel="noopener"
 						data-day={d.day}
 						data-title={d.title}
-						aria-label={`Day ${d.day}：${d.title}`}
+						data-label={label(d)}
+						aria-label={`${label(d)}：${d.title}`}
 					>
 						{d.day}
 					</a>
@@ -37,8 +41,31 @@ const first = IRONMAN.find((d) => d.title && d.url)!;
 			)
 		}
 	</div>
+	{
+		bonus.length > 0 && (
+			<>
+				<p class="bonus-label hand">番外</p>
+				<div class="grid">
+					{bonus.map((d) => (
+						<a
+							class="cell"
+							href={d.url}
+							target="_blank"
+							rel="noopener"
+							data-day={d.day}
+							data-title={d.title}
+							data-label={label(d)}
+							aria-label={`${label(d)}：${d.title}`}
+						>
+							{d.day}
+						</a>
+					))}
+				</div>
+			</>
+		)
+	}
 	<p class="pick hand" aria-live="polite">
-		<a href={first.url} target="_blank" rel="noopener" data-pick-link>Day {first.day}：{first.title}</a>
+		<a href={first.url} target="_blank" rel="noopener" data-pick-link>{label(first)}：{first.title}</a>
 	</p>
 </section>
 
@@ -53,7 +80,7 @@ const first = IRONMAN.find((d) => d.title && d.url)!;
 			root.querySelector('a.cell.on')?.classList.remove('on');
 			cell.classList.add('on');
 			link.href = cell.href;
-			link.textContent = `Day ${cell.dataset.day}：${cell.dataset.title}`;
+			link.textContent = `${cell.dataset.label}：${cell.dataset.title}`;
 		});
 	}
 </script>
@@ -96,6 +123,11 @@ const first = IRONMAN.find((d) => d.title && d.url)!;
 	.cell.off {
 		border-style: dashed;
 		color: #9a9a9a;
+	}
+	.bonus-label {
+		margin: 0.9rem 0 0.4rem;
+		font-size: 1rem;
+		color: var(--muted);
 	}
 	.pick {
 		min-height: 3.2em;
