@@ -1,0 +1,70 @@
+---
+// 三種結論並排，這篇的那一種用紅筆圈起來（其餘淡灰）。conclusion 沒填就整個不出現。
+import { CONCLUSIONS, type ConclusionKey } from '../lib/conclusion';
+
+interface Props {
+	value?: ConclusionKey;
+	size?: 'normal' | 'small';
+}
+const { value, size = 'normal' } = Astro.props;
+const picked = CONCLUSIONS.find((c) => c.key === value);
+---
+
+{
+	picked && (
+		<p class:list={['conclusion', size]}>
+			<span class="sr-only">這篇的結論：{picked.label}</span>
+			{CONCLUSIONS.map((c) =>
+				c.key === value ? (
+					<span class="on" aria-hidden="true">
+						{c.label}
+						<svg viewBox="0 0 160 40" preserveAspectRatio="none" aria-hidden="true">
+							<path
+								d="M14 6 C60 0 140 2 152 12 C160 22 150 34 120 37 C80 40 30 39 10 31 C0 24 4 12 26 5"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.6"
+								stroke-linecap="round"
+							/>
+						</svg>
+					</span>
+				) : (
+					<span class="off" aria-hidden="true">
+						{c.label}
+					</span>
+				),
+			)}
+		</p>
+	)
+}
+
+<style>
+	.conclusion {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.4rem;
+		align-items: center;
+		margin: 0 0 0.6rem;
+		font-family: var(--hand);
+		font-size: 1rem;
+		line-height: 1.4;
+	}
+	.conclusion.small {
+		font-size: 0.9rem;
+	}
+	.off {
+		padding: 0.35rem 0.4rem;
+		color: #8a8a8a;
+	}
+	.on {
+		position: relative;
+		padding: 0.35rem 0.75rem;
+		color: var(--pen);
+	}
+	.on svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+</style>

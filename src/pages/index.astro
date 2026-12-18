@@ -1,5 +1,7 @@
 ---
+import ConclusionMark from '../components/ConclusionMark.astro';
 import FormattedDate from '../components/FormattedDate.astro';
+import SeriesMap from '../components/SeriesMap.astro';
 import { LINKEDIN_URL, SITE_DESCRIPTION, SITE_TITLE } from '../consts';
 import Page from '../layouts/Page.astro';
 import { getPublishedPosts } from '../lib/posts';
@@ -9,21 +11,25 @@ const latest = (await getPublishedPosts()).slice(0, 5);
 
 <Page title={SITE_TITLE} description={SITE_DESCRIPTION}>
 	<h1>駱忠宇 Chung-Yu Luo</h1>
-	<p>{SITE_DESCRIPTION}</p>
-	<p>
-		<a href="/about/">關於我</a>・<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
+	<p class="lead">{SITE_DESCRIPTION}</p>
+	<p class="links">
+		<a href="/about/">關於我</a>
+		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
 	</p>
 
 	<h2>最新文章</h2>
 	{
 		latest.length === 0 ? (
-			<p>第一批文章預計 2027 年 1 月底前上線。</p>
+			<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
 		) : (
 			<ul class="latest">
 				{latest.map((post) => (
 					<li>
-						<a href={`/blog/${post.id}/`}>{post.data.title}</a>
-						<span class="date">
+						<ConclusionMark value={post.data.conclusion} size="small" />
+						<a class="title" href={`/blog/${post.id}/`}>
+							{post.data.title}
+						</a>
+						<span class="date muted">
 							<FormattedDate date={post.data.pubDate} />
 						</span>
 					</li>
@@ -31,18 +37,41 @@ const latest = (await getPublishedPosts()).slice(0, 5);
 			</ul>
 		)
 	}
+
+	<SeriesMap />
 </Page>
 
 <style>
+	.lead {
+		font-size: 1.05rem;
+	}
+	.links {
+		display: flex;
+		gap: 1.2rem;
+	}
 	.latest {
-		padding-left: 1.2em;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1.2rem;
 	}
 	.latest li {
-		margin-bottom: 0.5em;
+		margin: 0;
+	}
+	.title {
+		display: block;
+		font-family: var(--hand);
+		font-size: 1.2rem;
+		line-height: 1.45;
+		text-decoration: none;
+	}
+	.title:hover {
+		text-decoration: underline;
+		text-decoration-color: var(--pen);
 	}
 	.date {
-		margin-left: 0.5em;
-		color: rgb(var(--gray));
-		font-size: 0.85em;
+		font-size: 0.82rem;
 	}
 </style>

@@ -1,4 +1,5 @@
 ---
+import ConclusionMark from '../../components/ConclusionMark.astro';
 import FormattedDate from '../../components/FormattedDate.astro';
 import Page from '../../layouts/Page.astro';
 import { getPublishedPosts } from '../../lib/posts';
@@ -10,15 +11,16 @@ const posts = await getPublishedPosts();
 	<h1>文章</h1>
 	{
 		posts.length === 0 ? (
-			<p>第一批文章預計 2027 年 1 月底前上線。</p>
+			<p class="muted">第一批文章預計 2027 年 1 月底前上線。在那之前，可以先看<a href="/series/">鐵人賽 30 天連載</a>。</p>
 		) : (
 			<ul class="posts">
 				{posts.map((post) => (
 					<li>
-						<a href={`/blog/${post.id}/`}>
-							<span class="title">{post.data.title}</span>
+						<ConclusionMark value={post.data.conclusion} size="small" />
+						<a class="title" href={`/blog/${post.id}/`}>
+							{post.data.title}
 						</a>
-						<p class="meta">
+						<p class="meta muted">
 							<FormattedDate date={post.data.pubDate} />・{post.data.tags.join('・')}
 						</p>
 						<p class="desc">{post.data.description}</p>
@@ -34,18 +36,27 @@ const posts = await getPublishedPosts();
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2rem;
 	}
 	.posts li {
-		margin-bottom: 2em;
+		margin: 0;
 	}
 	.title {
-		font-size: 1.2em;
-		font-weight: 700;
+		display: block;
+		font-family: var(--hand);
+		font-size: 1.35rem;
+		line-height: 1.4;
+		text-decoration: none;
+	}
+	.title:hover {
+		text-decoration: underline;
+		text-decoration-color: var(--pen);
 	}
 	.meta,
 	.desc {
-		margin: 0.2em 0;
-		color: rgb(var(--gray));
-		font-size: 0.9em;
+		margin: 0.2rem 0 0;
+		font-size: 0.9rem;
 	}
 </style>

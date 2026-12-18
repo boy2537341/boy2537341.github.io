@@ -16,11 +16,21 @@ const isActive = here === target || (target !== '/' && here.startsWith(target + 
 </a>
 <style>
 	a {
-		display: inline-block;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 0.5rem;
+		color: var(--ink-soft);
 		text-decoration: none;
 	}
+	a:hover {
+		color: var(--pen);
+	}
 	a.active {
-		font-weight: bolder;
+		color: var(--ink);
 		text-decoration: underline;
+		text-decoration-color: var(--pen);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 6px;
 	}
 </style>

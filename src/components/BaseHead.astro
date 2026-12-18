@@ -1,9 +1,12 @@
 ---
 // 全站共用的 <head>；global.css 從這裡載入。
+// 字型（SIL OFL 1.1）：Fontsource 套件把中文切成一百多塊（unicode-range），瀏覽器只下載頁面用到的字所在的那幾塊。
+import '@fontsource/noto-sans-tc/400.css';
+import '@fontsource/noto-sans-tc/700.css';
+import '@fontsource/lxgw-wenkai-tc/400.css';
 import '../styles/global.css';
 import type { ImageMetadata } from 'astro';
 import { SITE_TITLE } from '../consts';
-import { Font } from 'astro:assets';
 
 interface Props {
 	title: string;
@@ -30,7 +33,6 @@ const { title, description, image } = Astro.props;
 />
 <meta name="generator" content={Astro.generator} />
 
-<Font cssVariable="--font-atkinson" preload />
 
 <!-- Canonical URL -->
 <link rel="canonical" href={canonicalURL} />
