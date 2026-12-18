@@ -1,0 +1,63 @@
+name: 檢查
+
+# 每個 PR 都要過這一關才能合併（分支保護把「發布前檢查」設為必要）。
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 發布前檢查
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: 去敏掃描（這個 PR 的每個 commit 與訊息）
+        env:
+          BLOG_DENYLIST: ${{ secrets.BLOG_DENYLIST }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-sensitive.mjs --range "$BASE..$HEAD"
+
+      - name: 去敏掃描（整個 repo）
+        env:
+          BLOG_DENYLIST: ${{ secrets.BLOG_DENYLIST }}
+        run: node scripts/check-sensitive.mjs
+
+      - name: 型別與內容欄位檢查
+        run: npx astro check
+
+      - name: 建置
+        run: npm run build
+
+      - name: 站內連結
+        run: npm run check:links
+
+      - name: 去敏掃描（建置結果）
+        env:
+          BLOG_DENYLIST: ${{ secrets.BLOG_DENYLIST }}
+        run: node scripts/check-sensitive.mjs --dir dist
+
+      - name: 安裝瀏覽器
+        run: npx playwright install --with-deps chromium
+
+      - name: 手機與桌機版面
+        run: npm run test:layout

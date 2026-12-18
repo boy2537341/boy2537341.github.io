@@ -1,0 +1,35 @@
+# chungyuluo.com
+
+駱忠宇（Chung-Yu Luo）的個人技術部落格原始碼。用 [Astro](https://astro.build/) 建置，發布在 GitHub Pages。
+
+## 寫一篇文章
+
+文章放在 `src/content/blog/`，一篇一個 `.md`（或 `.mdx`）。開頭欄位缺一個，建置就會失敗：
+
+```yaml
+---
+title: 標題
+description: 一兩句摘要（搜尋結果與分享卡片會用）
+pubDate: 2027-01-20
+draft: false        # true＝不出現在網站上
+tags: [Copilot Studio, 維運]
+# updatedDate: 2027-02-01   # 選填
+# heroImage: ./cover.png    # 選填
+---
+```
+
+## 發布前檢查
+
+```sh
+npm ci
+npm run verify
+```
+
+依序跑：去敏掃描、型別與欄位檢查、建置、站內連結、手機與桌機版面（360／390／1280px 不會左右捲、圖片載得出來、主控台沒有錯誤）。
+
+- 去敏掃描擋私有網段、本機使用者路徑、權杖格式、私人信箱、手機號碼，以及帶 EXIF 的圖片。個別禁字不放在這個 repo。
+- 推送前也會掃：`git config core.hooksPath .githooks`。
+
+## 發布
+
+`main` 只能經 PR 合併，PR 要先通過「發布前檢查」。合併後自動部署到 GitHub Pages。

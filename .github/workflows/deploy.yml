@@ -1,0 +1,52 @@
+name: 部署
+
+# main 只能經 PR 合併；合併後自動建置並發布到 GitHub Pages。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 建置
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: withastro/action@v6
+        with:
+          node-version: 24
+
+  deploy:
+    name: 發布到 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+      - name: 正式站抽查
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsSL --max-time 20 "$URL" | grep -q "Chung-Yu Luo"; then echo "首頁正常：$URL"; exit 0; fi
+            sleep 10
+          done
+          echo "首頁抓不到或內容不對：$URL"; exit 1

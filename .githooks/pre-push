@@ -1,0 +1,31 @@
+#!/bin/sh
+# 推送前去敏：掃這次要推上去的每個 commit（內容與訊息）。
+# 禁字清單從 BLOG_DENYLIST_FILE 讀，預設是 repo 上一層的 denylist.local.txt（不進任何 repo）。
+# 安裝：git config core.hooksPath .githooks
+
+z=0000000000000000000000000000000000000000
+top=$(git rev-parse --show-toplevel)
+: "${BLOG_DENYLIST_FILE:=$top/../denylist.local.txt}"
+export BLOG_DENYLIST_FILE
+if [ ! -f "$BLOG_DENYLIST_FILE" ]; then
+	echo "找不到禁字清單，不推送（設 BLOG_DENYLIST_FILE 或在 repo 上一層放 denylist.local.txt）"
+	exit 1
+fi
+
+cd "$top" || exit 1
+while read -r lref lsha rref rsha; do
+	[ "$lsha" = "$z" ] && continue
+	if [ "$rsha" != "$z" ]; then
+		base=$rsha
+	else
+		base=$(git merge-base "$lsha" origin/main 2>/dev/null || true)
+	fi
+	if [ -n "$base" ]; then
+		node scripts/check-sensitive.mjs --range "$base..$lsha" || exit 1
+	else
+		# 遠端還沒有 main（第一次推送）：掃整段歷史
+		node scripts/check-sensitive.mjs --range "$(git rev-list --max-parents=0 "$lsha" | head -1)..$lsha" || exit 1
+		node scripts/check-sensitive.mjs || exit 1
+	fi
+done
+exit 0
