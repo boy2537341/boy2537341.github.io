@@ -1,0 +1,111 @@
+---
+// 鐵人賽 30 天地圖：每格連到 iThome 那一天的文章。
+// 有 JavaScript：點一下先在下方顯示標題（格子變紅），同一格再點一次才開文章；沒有 JavaScript：格子就是一般連結。
+// 第 29 篇不收錄，只留空格。
+import { IRONMAN } from '../data/ironman';
+
+interface Props {
+	heading?: string;
+	id?: string;
+}
+const { heading = '鐵人賽 30 天地圖', id = 'series-map' } = Astro.props;
+const first = IRONMAN.find((d) => d.title && d.url)!;
+---
+
+<section class="series-map" id={id} data-series-map>
+	<h2>{heading}</h2>
+	<div class="grid">
+		{
+			IRONMAN.map((d) =>
+				d.title && d.url ? (
+					<a
+						class:list={['cell', { on: d.day === first.day }]}
+						href={d.url}
+						target="_blank"
+						rel="noopener"
+						data-day={d.day}
+						data-title={d.title}
+						aria-label={`Day ${d.day}：${d.title}`}
+					>
+						{d.day}
+					</a>
+				) : (
+					<span class="cell off" aria-hidden="true">
+						{d.day}
+					</span>
+				),
+			)
+		}
+	</div>
+	<p class="pick hand" aria-live="polite">
+		<a href={first.url} target="_blank" rel="noopener" data-pick-link>Day {first.day}：{first.title}</a>
+	</p>
+</section>
+
+<script>
+	for (const root of document.querySelectorAll<HTMLElement>('[data-series-map]')) {
+		const link = root.querySelector<HTMLAnchorElement>('[data-pick-link]');
+		root.addEventListener('click', (e) => {
+			const cell = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.cell');
+			if (!cell || !link) return;
+			if (cell.classList.contains('on')) return; // 已選中：照常開文章
+			e.preventDefault();
+			root.querySelector('a.cell.on')?.classList.remove('on');
+			cell.classList.add('on');
+			link.href = cell.href;
+			link.textContent = `Day ${cell.dataset.day}：${cell.dataset.title}`;
+		});
+	}
+</script>
+
+<style>
+	.series-map {
+		margin: 2.5rem 0 1rem;
+	}
+	.series-map h2 {
+		margin: 0 0 0.8rem;
+		font-size: 1.3rem;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.cell {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 44px;
+		border: 1.5px solid #cfcfcf;
+		border-radius: 4px;
+		background: var(--paper);
+		color: var(--ink);
+		font-size: 0.85rem;
+		line-height: 1;
+		text-decoration: none;
+	}
+	a.cell:hover {
+		border-color: var(--pen);
+		color: var(--pen);
+	}
+	a.cell.on {
+		border-color: var(--pen);
+		background: var(--pen);
+		color: #fff;
+	}
+	.cell.off {
+		border-style: dashed;
+		color: #9a9a9a;
+	}
+	.pick {
+		min-height: 3.2em;
+		margin: 0.8rem 0 0;
+		font-size: 1.1rem;
+		line-height: 1.5;
+	}
+	@media (min-width: 600px) {
+		.grid {
+			grid-template-columns: repeat(10, minmax(0, 1fr));
+		}
+	}
+</style>

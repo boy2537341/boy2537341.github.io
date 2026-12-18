@@ -3,6 +3,27 @@ import Page from '../layouts/Page.astro';
 ---
 
 <Page title="找不到這一頁｜駱忠宇 Chung-Yu Luo" description="找不到這一頁。">
-	<h1>找不到這一頁</h1>
-	<p>網址可能打錯了，或文章已經搬家。回<a href="/">首頁</a>或看<a href="/blog/">全部文章</a>。</p>
+	<h1 class="gone">
+		這一頁不見了
+		<svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true">
+			<path d="M4 9 C40 3 70 12 110 6 C150 1 190 12 230 5 C260 1 285 9 296 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>
+		</svg>
+	</h1>
+	<p>網址可能打錯了，或文章已經搬家。回<a href="/">首頁</a>、看<a href="/blog/">全部文章</a>，或按頁尾的「抽一篇舊的」碰碰運氣。</p>
 </Page>
+
+<style>
+	.gone {
+		position: relative;
+		display: inline-block;
+		padding-bottom: 0.5rem;
+	}
+	.gone svg {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		width: 100%;
+		height: 14px;
+		color: var(--pen);
+	}
+</style>

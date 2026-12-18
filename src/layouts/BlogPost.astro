@@ -2,6 +2,7 @@
 import { Image } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 import BaseHead from '../components/BaseHead.astro';
+import ConclusionMark from '../components/ConclusionMark.astro';
 import Footer from '../components/Footer.astro';
 import FormattedDate from '../components/FormattedDate.astro';
 import Header from '../components/Header.astro';
@@ -9,82 +10,89 @@ import { LANG } from '../consts';
 
 type Props = CollectionEntry<'blog'>['data'];
 
-const { title, description, pubDate, updatedDate, heroImage, tags } = Astro.props;
+const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, afterthought } = Astro.props;
 ---
 
 <!doctype html>
 <html lang={LANG}>
 	<head>
 		<BaseHead title={title} description={description} image={heroImage} />
-		<style>
-			main {
-				width: calc(100% - 2em);
-				max-width: 100%;
-				margin: 0;
-			}
-			.hero-image {
-				width: 100%;
-			}
-			.hero-image img {
-				display: block;
-				max-width: 100%;
-				height: auto;
-				margin: 0 auto;
-				border-radius: 12px;
-				box-shadow: var(--box-shadow);
-			}
-			.prose {
-				width: 720px;
-				max-width: calc(100% - 2em);
-				margin: auto;
-				padding: 1em;
-				color: rgb(var(--gray-dark));
-			}
-			.title {
-				margin-bottom: 1em;
-				padding: 1em 0;
-				text-align: center;
-				line-height: 1.3;
-			}
-			.title h1 {
-				margin: 0 0 0.5em 0;
-			}
-			.date {
-				margin-bottom: 0.5em;
-				color: rgb(var(--gray));
-			}
-			.tags {
-				color: rgb(var(--gray));
-				font-size: 0.85em;
-			}
-		</style>
 	</head>
 
 	<body>
 		<Header />
 		<main>
 			<article>
-				<div class="hero-image">
-					{heroImage && <Image width={1020} height={510} src={heroImage} alt="" />}
-				</div>
+				<header class="post-head">
+					<ConclusionMark value={conclusion} />
+					<h1>{title}</h1>
+					<p class="meta muted">
+						<FormattedDate date={pubDate} />
+						{
+							updatedDate && (
+								<>
+									（最後更新 <FormattedDate date={updatedDate} />）
+								</>
+							)
+						}
+						・{tags.join('・')}
+					</p>
+				</header>
+				{
+					heroImage && (
+						<figure class="hero">
+							<Image width={1020} height={510} src={heroImage} alt="" />
+						</figure>
+					)
+				}
 				<div class="prose">
-					<div class="title">
-						<div class="date">
-							<FormattedDate date={pubDate} />
-							{updatedDate && (
-								<div class="last-updated-on">
-									最後更新 <FormattedDate date={updatedDate} />
-								</div>
-							)}
-						</div>
-						<h1>{title}</h1>
-						<div class="tags">{tags.join('・')}</div>
-						<hr />
-					</div>
 					<slot />
 				</div>
+				{
+					afterthought && (
+						<aside class="afterthought" aria-label="事後心得">
+							<p class="label hand">事後心得</p>
+							<p class="text hand">{afterthought}</p>
+						</aside>
+					)
+				}
 			</article>
 		</main>
 		<Footer />
 	</body>
 </html>
+
+<style>
+	.post-head {
+		margin: 0.6rem 0 1.6rem;
+	}
+	.post-head h1 {
+		margin: 0 0 0.5rem;
+	}
+	.meta {
+		margin: 0;
+		font-size: 0.85rem;
+	}
+	.hero {
+		margin: 0 0 1.6rem;
+	}
+	.afterthought {
+		display: inline-flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		margin: 2rem 0 0.5rem;
+		padding: 0.7rem 1rem;
+		border: 1.5px dashed var(--pen);
+		transform: rotate(-1.5deg);
+	}
+	.afterthought .label {
+		margin: 0;
+		font-size: 0.95rem;
+		color: var(--pen);
+	}
+	.afterthought .text {
+		margin: 0;
+		font-size: 1.2rem;
+		line-height: 1.5;
+	}
+</style>

@@ -1,34 +1,95 @@
 ---
+// 頁尾：署名、LinkedIn、RSS，加上「抽一篇舊的」彩蛋（從鐵人賽連載抽；沒有 JavaScript 時按鈕不出現）。
+import { IRONMAN } from '../data/ironman';
 import { AUTHOR, LINKEDIN_URL } from '../consts';
 const year = new Date().getFullYear();
+const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ day: d.day, title: d.title, url: d.url }));
 ---
 
 <footer>
-	&copy; {year} {AUTHOR}
-	<div class="links">
+	<div class="egg">
+		<button type="button" id="lucky" hidden>抽一篇舊的</button>
+		<p id="lucky-out" class="hand" aria-live="polite"></p>
+	</div>
+	<div class="meta">
+		<span>&copy; {year} {AUTHOR}</span>
 		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
 		<a href="/rss.xml">RSS</a>
 	</div>
+	<script type="application/json" id="lucky-pool" set:html={JSON.stringify(pool)}></script>
 </footer>
+<script>
+	const btn = document.getElementById('lucky') as HTMLButtonElement | null;
+	const out = document.getElementById('lucky-out');
+	const raw = document.getElementById('lucky-pool')?.textContent || '[]';
+	const pool: { day: number; title: string; url: string }[] = JSON.parse(raw);
+	if (btn && out && pool.length) {
+		btn.hidden = false;
+		let last = -1;
+		btn.addEventListener('click', () => {
+			let i = Math.floor(Math.random() * pool.length);
+			if (pool.length > 1 && i === last) i = (i + 1) % pool.length;
+			last = i;
+			const p = pool[i];
+			out.textContent = '';
+			const a = document.createElement('a');
+			a.href = p.url;
+			a.target = '_blank';
+			a.rel = 'noopener';
+			a.textContent = `Day ${p.day}：${p.title}`;
+			out.append('抽到 ', a);
+		});
+	}
+</script>
 <style>
 	footer {
-		padding: 2em 1em 6em 1em;
-		background: linear-gradient(var(--gray-gradient)) no-repeat;
-		color: rgb(var(--gray));
-		text-align: center;
-	}
-	.links {
+		max-width: var(--measure);
+		margin: 0 auto;
+		padding: 1.5rem 1.5rem 4rem;
+		border-top: 1px solid var(--rule);
 		display: flex;
-		justify-content: center;
-		gap: 1.5em;
-		margin-top: 0.5em;
+		flex-direction: column;
+		gap: 1rem;
+		font-size: 0.9rem;
+		color: var(--muted);
 	}
-	.links a {
-		display: inline-block;
-		padding: 0.5em 0;
-		color: rgb(var(--gray));
+	.egg {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
 	}
-	.links a:hover {
-		color: rgb(var(--gray-dark));
+	#lucky {
+		align-self: flex-start;
+		min-height: 44px;
+		padding: 0 1.1rem;
+		border: 1.5px solid var(--ink);
+		border-radius: 22px;
+		background: var(--paper);
+		color: var(--ink);
+		font-family: var(--hand);
+		font-size: 1rem;
+		cursor: pointer;
+	}
+	#lucky:hover {
+		border-color: var(--pen);
+		color: var(--pen);
+	}
+	#lucky-out {
+		margin: 0;
+		font-size: 1.05rem;
+		line-height: 1.5;
+		color: var(--ink);
+	}
+	#lucky-out:empty {
+		display: none;
+	}
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1.2rem;
+		align-items: center;
+	}
+	.meta a {
+		color: var(--muted);
 	}
 </style>

@@ -1,0 +1,40 @@
+---
+import SeriesMap from '../components/SeriesMap.astro';
+import { IRONMAN } from '../data/ironman';
+import Page from '../layouts/Page.astro';
+
+const listed = IRONMAN.filter((d) => d.title && d.url);
+---
+
+<Page title="連載｜駱忠宇 Chung-Yu Luo" description="iThome 鐵人賽 30 天連載：在家裡 NAS 上架 AI 代理人的過程。">
+	<h1>連載</h1>
+	<p>2026 年 8 月在 iThome 鐵人賽寫的 30 篇連載，記錄在家裡 NAS 上架 AI 代理人的過程。文章放在 iThome，這裡是目錄。</p>
+
+	<SeriesMap heading="30 天地圖" />
+
+	<h2>全部標題</h2>
+	<ol class="list">
+		{
+			listed.map((d) => (
+				<li value={d.day}>
+					<a href={d.url} target="_blank" rel="noopener">
+						{d.title}
+					</a>
+				</li>
+			))
+		}
+	</ol>
+</Page>
+
+<style>
+	.list {
+		padding-left: 2.2em;
+	}
+	.list li {
+		margin-bottom: 0.5em;
+	}
+	.list li::marker {
+		color: var(--muted);
+		font-size: 0.85em;
+	}
+</style>
