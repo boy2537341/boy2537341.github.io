@@ -1,10 +1,14 @@
 ---
-import { LINKEDIN_URL } from '../consts';
 import Page from '../layouts/Page.astro';
+
+const IRONMAN_URL = 'https://ithelp.ithome.com.tw/articles/10400832';
 ---
 
-<Page title="關於我｜駱忠宇 Chung-Yu Luo" description="駱忠宇的經歷與這個網站在寫什麼。">
+<Page title="關於我｜駱忠宇 Chung-Yu Luo" description="駱忠宇是誰，這個網站在記什麼。">
 	<h1>關於我</h1>
-	<p>我是駱忠宇（Chung-Yu Luo）。這裡記錄 AI 自動化、Copilot Studio 與系統維運的實作與踩雷。</p>
-	<p>完整介紹撰寫中，預計 2027 年 1 月底前補上。目前的經歷請先看 <a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>。</p>
+	<p>我是駱忠宇（Chung-Yu Luo），做資訊工作。</p>
+	<p>2026 年開始，我在家裡 NAS 上架了一套 AI 代理人，幫我顧溫濕度、整理每天要注意的事、提醒行程。踩了不少雷，有一晚費用直接爆掉，後來才慢慢學會控成本。</p>
+	<p>這段過程我寫成 <a href={IRONMAN_URL} target="_blank" rel="noopener">iThome 鐵人賽 30 篇連載</a>，2026 年 8 月完賽。</p>
+	<p>我不是 AI 專家，就是看到、聽到什麼做法，就拿去跟 AI 聊：要不要用？是不是其實已經有了，只是不夠細？還是乾脆不做？</p>
+	<p>對我來說，這算是給自己的挑戰，跟 AI 一起做、一起學。這裡的東西是 Claude 陪我整理、記下來的練習過程，放上來順便分享。</p>
 </Page>
