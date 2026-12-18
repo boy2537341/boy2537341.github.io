@@ -1,6 +1,7 @@
 // iThome 鐵人賽 30 天連載（2026-08 完賽）：標題取自定稿、網址取自發布登錄。
 // 第 29 篇不收錄：跟本業有關，部落格不寫（只留格子，不放標題與連結）。
-export interface IronmanDay { day: number; title: string | null; url: string | null }
+// bonus＝完賽後寫的番外（Day 31 起），地圖上另起一列。
+export interface IronmanDay { day: number; title: string | null; url: string | null; bonus?: boolean }
 
 export const IRONMAN_SERIES_URL = 'https://ithelp.ithome.com.tw/articles/10400832';
 
@@ -35,4 +36,6 @@ export const IRONMAN: IronmanDay[] = [
 	{ day: 28, title: "第四週小結——所謂「治理」，其實是五份清單和幾支腳本", url: "https://ithelp.ithome.com.tw/articles/10404366" },
 	{ day: 29, title: null, url: null }, // 不收錄（跟本業有關，部落格不寫）
 	{ day: 30, title: "30 天寫完我的 AI 管家——成本、數據與下一步", url: "https://ithelp.ithome.com.tw/articles/10404363" },
+	{ day: 31, title: "跟一個管家過日子的第一個月——券商 API、一條過期的規則、一支還沒配對的手錶", url: "https://ithelp.ithome.com.tw/articles/10413705", bonus: true },
+	{ day: 32, title: "一座只有一個人的 AI 軟體工廠——卡片、閘門與預算", url: "https://ithelp.ithome.com.tw/articles/10425004", bonus: true },
 ];
