@@ -382,6 +382,25 @@ export function checkRulesetNoBypass(text) {
 	}
 }
 
+/**
+ * REST pulls 的回傳 → ownPrs／decide 用的形狀。state：open→OPEN；closed 且有 merged_at→MERGED；其餘 CLOSED。
+ * 作者 login 是 <slug>[bot]；跨 repo＝head.repo 與 base.repo 不同或 head.repo 已被刪（null）。
+ * 回傳筆數達 per_page 上限就丟錯（看不全＝不判斷，fail-closed）。
+ */
+export function normalizePulls(text) {
+	const arr = JSON.parse(String(text) || '[]');
+	if (!Array.isArray(arr) || arr.length >= 100) throw new Error('pulls');
+	return arr.map((p) => ({
+		number: p.number,
+		state: p.state === 'open' ? 'OPEN' : p.merged_at ? 'MERGED' : 'CLOSED',
+		body: p.body,
+		author: p.user ? { login: p.user.login } : null,
+		isCrossRepository: !(p.head && p.head.repo && p.base && p.base.repo && p.head.repo.full_name === p.base.repo.full_name),
+		headRefName: p.head && p.head.ref,
+		baseRefName: p.base && p.base.ref,
+	}));
+}
+
 export function slugTag(slug, key = '') {
 	return createHmac('sha256', String(key)).update(slug).digest('hex').slice(0, 8);
 }
@@ -641,7 +660,9 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		// slug 會出現在分支名、PR 內文標記、Actions 日誌與網站網址。連字號去掉再掃一次（zz-banned-word 也算）。
 		if (slugDenied(slug, terms)) throw new Reject('代號命中禁字');
 
-		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body,author,isCrossRepository,headRefName,baseRefName'], { cwd: siteDir, env: base }) || '[]'));
+		// REST：head 帶 owner 前綴，伺服器端只回本 repo 的分支（fork 的同名分支不進來）；不受 gh pr list 預設 30 筆的限制
+		const owner = repo.startsWith('{') ? '{owner}' : repo.split('/')[0];
+		const prs = await step('查既有 PR', () => normalizePulls(run('gh', ['api', `repos/${repo}/pulls?state=all&head=${owner}:${branch}&per_page=100`], { cwd: siteDir, env: base })));
 		let d = decide({ slug, sha }, prs, env.APP_SLUG);
 		if (d.action === 'skip' && d.open) {
 			// 同一份草稿的 PR 還開著：分支落後 main 時，用新的 origin/main 重建同內容（站長重新核准一次即可）
