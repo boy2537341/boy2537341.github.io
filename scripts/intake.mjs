@@ -22,7 +22,7 @@
 // 退出碼：0 全部處理完（含略過）；1 有任何一篇拒收或步驟失敗；2 缺環境變數或用法錯。
 
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -64,16 +64,32 @@ export function parseMarker(body) {
 }
 
 /**
- * prs：`gh pr list --state all --head publish/<slug> --json number,state,body` 的結果。
- * 回傳 {action: 'skip'|'update'|'create', number?}。CLOSED（沒合併）不算數，會重新開。
+ * 只認「本 App 的 bot 在本 repo 開的、head 是 publish/<slug>、base 是 main」的 PR：fork 或任何人開的同名 head 一律忽略
+ * （gh pr list --head 也會列出 fork 的同名分支；它們不能讓取稿略過、也不能被取稿改寫或開 auto-merge）。
+ * gh 對 App 作者的 login 顯示成 app/<slug>（REST 是 <slug>[bot]），兩種都收；人類帳號名不可能含 / 或 [。
  */
-export function decide({ slug, sha }, prs) {
+export function ownPrs(prs, appSlug, slug) {
 	const list = Array.isArray(prs) ? prs : [];
+	if (!appSlug) return [];
+	const logins = new Set([`app/${appSlug}`, `${appSlug}[bot]`]);
+	return list.filter((p) => p && p.isCrossRepository === false && p.baseRefName === 'main' && p.headRefName === `publish/${slug}` && p.author && logins.has(p.author.login));
+}
+
+/**
+ * prs：`gh pr list --state all --head publish/<slug> --json number,state,body,author,isCrossRepository,headRefName,baseRefName` 的結果。
+ * 回傳 {action: 'skip'|'update'|'create', number?, open?}。
+ * 同一份草稿 sha 的 PR 只要存在（OPEN、MERGED、CLOSED）就 skip：站長關掉＝退回，退回要黏住，草稿有新 commit（sha 變）才重新送審。
+ * skip 且 open:true 代表那個 PR 還開著，呼叫端要再檢查分支有沒有落後 main。
+ */
+export function decide({ slug, sha }, prs, appSlug) {
+	const list = ownPrs(prs, appSlug, slug);
 	const same = (p) => {
 		const mk = parseMarker(p.body);
 		return mk && mk.slug === slug && mk.sha === sha;
 	};
-	if (list.some((p) => same(p) && (p.state === 'OPEN' || p.state === 'MERGED'))) return { action: 'skip' };
+	const sameOpen = list.find((p) => same(p) && p.state === 'OPEN');
+	if (sameOpen) return { action: 'skip', open: true, number: sameOpen.number };
+	if (list.some((p) => same(p) && (p.state === 'MERGED' || p.state === 'CLOSED'))) return { action: 'skip' };
 	const open = list.find((p) => p.state === 'OPEN');
 	if (open) return { action: 'update', number: open.number };
 	return { action: 'create' };
@@ -218,7 +234,9 @@ export function setDraftFalse(md) {
 	const m = md.match(/^(---\r?\n)([\s\S]*?)(\r?\n---)/);
 	if (!m) return md;
 	let body = m[2];
-	if (/^draft:\s*\w+\s*$/m.test(body)) body = body.replace(/^draft:\s*\w+\s*$/m, 'draft: false');
+	// 整行取代：連行尾註解（draft: true # 註解）與加引號的鍵（"draft": true）都算，否則會補出重複鍵
+	const re = /^(["']?)draft\1[ \t]*:[^\r\n]*$/gm;
+	if (re.test(body)) body = body.replace(re, 'draft: false');
 	else body = 'draft: false\n' + body;
 	return m[1] + body + m[3] + md.slice(m[0].length);
 }
@@ -265,12 +283,46 @@ export function checkReviewRules(text) {
 	return { ok: seen && count >= 1 && owner && dismiss && last };
 }
 
-export function slugTag(slug) {
-	return createHash('sha256').update(slug).digest('hex').slice(0, 8);
+/** 拒收日誌的標籤：以祕密（BLOG_DENYLIST 內容）當金鑰的 HMAC 前 8 碼；不知道金鑰的人無法靠猜 slug 反推。 */
+export function slugTag(slug, key = '') {
+	return createHmac('sha256', String(key)).update(slug).digest('hex').slice(0, 8);
+}
+
+/** 進 commit 訊息與 PR 標題前：@ 換全形（不通知人）、#數字 換全形（不觸發 Closes #N）、去反引號。 */
+export function safeTitle(t) {
+	return String(t).replace(/`/g, '').replace(/@/g, '＠').replace(/#(?=\d)/g, '＃');
+}
+
+/** 影像檔頭（magic bytes）：jpeg／png／webp 才交給 sharp。 */
+export function imageMagicOk(buf) {
+	if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
+	const jpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+	const png = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+	const webp = buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP';
+	return jpeg || png || webp;
+}
+
+/**
+ * 推送：先問遠端現況，用明確的 --force-with-lease=<ref>:<預期 sha> 推（遠端沒有該分支就是預期為空）。
+ * 這樣不依賴本機有沒有追蹤參照：遠端已有 publish/<slug>（被退回但沒刪的舊 PR、或落後 main 要重建）也不會卡死；
+ * 若問完到推之間遠端又變了，lease 會讓推送失敗（不蓋掉別人的東西）。
+ */
+export function pushWithLease(run, { cwd, env, branch }) {
+	const ref = `refs/heads/${branch}`;
+	const out = String(run('git', ['ls-remote', 'origin', ref], { cwd, env }));
+	const line = out.split(/\r?\n/).find((l) => l.trim());
+	let expect = '';
+	if (line) {
+		const m = line.match(/^([0-9a-f]{40})\s+(\S+)$/);
+		if (!m || m[2] !== ref) throw new Error('ls-remote');
+		expect = m[1];
+	}
+	run('git', ['push', `--force-with-lease=${ref}:${expect}`, 'origin', `${branch}:${branch}`], { cwd, env });
 }
 
 /** 圖片重新編碼去掉 EXIF／XMP；格式與副檔名要對得上，否則丟錯。 */
 export async function stripImage(buf, sharp) {
+	if (!imageMagicOk(buf)) throw new Error('image-magic');
 	const meta = await sharp(buf).metadata();
 	if (!IMAGE_FORMATS.has(meta.format)) throw new Error('image-format');
 	return sharp(buf).rotate().toBuffer();
@@ -280,7 +332,7 @@ export function buildPrBody({ slug, sha, files, title }) {
 	return [
 		markerOf({ slug, sha }),
 		'',
-		`新文章：${title}`,
+		`新文章：\`${String(title).replace(/`/g, '')}\``,
 		`草稿版本：\`${sha}\``,
 		'',
 		'檔案：',
@@ -316,6 +368,8 @@ async function defaultMeta() {
 }
 
 const RULES_NOT_READY = '審查規則未就緒（需要 branch ruleset：核准數、Code Owners、推新內容撤銷核准、最新推送需他人核准）：整輪不取稿';
+const MAX_PRS_PER_RUN = 3;
+const MAX_REJECTS_PER_RUN = 10;
 const REQUIRED = ['DRAFTS_DEPLOY_KEY', 'GH_TOKEN', 'BLOG_DENYLIST', 'APP_SLUG', 'APP_USER_ID'];
 
 export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
@@ -387,18 +441,28 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		}
 		log(`review 分支 ${refs.length} 條`);
 
+		// 每輪上限：開／更新 PR 最多 MAX_PRS_PER_RUN 條；沒有 PR 動作的（略過不算）最多再處理 MAX_REJECTS_PER_RUN 條，
+		// 其餘留到下一輪（日誌只寫條數，不印名稱）。
 		let n = 0;
+		let prActions = 0;
+		let others = 0;
+		let visited = 0;
 		for (const ref of refs) {
-			const tag = slugTag(ref.slug);
+			if (prActions >= MAX_PRS_PER_RUN || others >= MAX_REJECTS_PER_RUN) break;
+			visited++;
+			const tag = slugTag(ref.slug, env.BLOG_DENYLIST);
 			try {
-				await processPost(ref, ++n);
+				const r = await processPost(ref, ++n);
+				if (r === 'pr') prActions++;
 			} catch (e) {
+				others++;
 				failed++;
 				if (e instanceof Reject) log(`拒收 ${tag}：${e.message}`);
 				else if (e instanceof StepError) log(`步驟失敗 ${tag}：${e.message}`);
 				else log(`步驟失敗 ${tag}：未預期的錯誤`);
 			}
 		}
+		if (visited < refs.length) log(`還有 ${refs.length - visited} 條待處理，留到下一輪`);
 	} finally {
 		rmSync(work, { recursive: true, force: true });
 	}
@@ -414,7 +478,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 	}
 
 	async function processPost({ slug, sha }, idx) {
-		const tag = slugTag(slug);
+		const tag = slugTag(slug, env.BLOG_DENYLIST);
 		const branch = `publish/${slug}`;
 		const destRel = `src/content/blog/${slug}`;
 		const dest = join(siteDir, 'src', 'content', 'blog', slug);
@@ -423,11 +487,21 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		// slug 會出現在分支名、PR 內文標記、Actions 日誌與網站網址。連字號去掉再掃一次（zz-banned-word 也算）。
 		if (countDenyHits(slug, terms) || countDenyHits(slug.replace(/-/g, ''), terms)) throw new Reject('代號命中禁字');
 
-		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body'], { cwd: siteDir, env: base }) || '[]'));
-		const d = decide({ slug, sha }, prs);
+		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body,author,isCrossRepository,headRefName,baseRefName'], { cwd: siteDir, env: base }) || '[]'));
+		let d = decide({ slug, sha }, prs, env.APP_SLUG);
+		if (d.action === 'skip' && d.open) {
+			// 同一份草稿的 PR 還開著：分支落後 main 時，用新的 origin/main 重建同內容（站長重新核准一次即可）
+			const behind = await step('檢查分支是否落後 main', () => {
+				run('git', ['fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: siteDir, env: base });
+				const c = String(run('git', ['rev-list', '--count', `refs/remotes/origin/${branch}..origin/main`], { cwd: siteDir, env: base })).trim();
+				if (!/^\d+$/.test(c)) throw new Error('rev-list');
+				return Number(c);
+			});
+			if (behind > 0) d = { action: 'update', number: d.number, rebuild: true };
+		}
 		if (d.action === 'skip') {
 			log(`略過 ${tag}：這份草稿已有 PR`);
-			return;
+			return 'skip';
 		}
 
 		// 取檔：先列清單做白名單，通過才真的 checkout
@@ -503,25 +577,16 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			await step('commit', () => {
 				run('git', ['checkout', '-q', '-B', branch, 'origin/main'], { cwd: siteDir, env: gitEnv });
 				run('git', ['add', '-A', '--', destRel], { cwd: siteDir, env: gitEnv });
-				run('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', `文章：${title}`, '-m', `草稿 ${sha}`], { cwd: siteDir, env: gitEnv });
+				run('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', `文章：${safeTitle(title)}`, '-m', `草稿 ${sha}`], { cwd: siteDir, env: gitEnv });
 			});
-			await step('推送', () => {
-				if (d.action === 'update') {
-					try {
-						run('git', ['fetch', '-q', 'origin', `+${branch}:refs/remotes/origin/${branch}`], { cwd: siteDir, env: base });
-					} catch {
-						// 遠端分支已不存在：沒有追蹤參照，force-with-lease 會要求遠端也不存在
-					}
-				}
-				run('git', ['push', '--force-with-lease', 'origin', `${branch}:${branch}`], { cwd: siteDir, env: base });
-			});
+			await step('推送', () => pushWithLease(run, { cwd: siteDir, env: base, branch }));
 			const body = buildPrBody({ slug, sha, files: outNames, title });
 			let target;
 			if (d.action === 'update') {
-				await step('更新 PR', () => run('gh', ['pr', 'edit', String(d.number), '--title', `文章：${title}`, '--body', body], { cwd: siteDir, env: base }));
+				await step('更新 PR', () => run('gh', ['pr', 'edit', String(d.number), '--title', `文章：${safeTitle(title)}`, '--body', body], { cwd: siteDir, env: base }));
 				target = String(d.number);
 			} else {
-				target = await step('開 PR', () => run('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', `文章：${title}`, '--body', body], { cwd: siteDir, env: base }).trim().split(/\s+/).pop());
+				target = await step('開 PR', () => run('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', `文章：${safeTitle(title)}`, '--body', body], { cwd: siteDir, env: base }).trim().split(/\s+/).pop());
 			}
 			log(`${d.action === 'update' ? '已更新' : '已開'} PR：${slug} ${target}`);
 			// 🔴 開 auto-merge 前再驗一次：PR 必須是「等待審查」。gh 在 PR 已可合併時會把 --auto 當成立刻合併。
@@ -537,6 +602,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			} catch {
 				log(`警告：沒能啟用 auto-merge（repo 可能還沒開 Allow auto-merge）：${tag}`);
 			}
+			return 'pr';
 		} finally {
 			cleanup();
 			try {
