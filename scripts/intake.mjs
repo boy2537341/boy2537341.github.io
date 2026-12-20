@@ -568,15 +568,20 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 
 	try {
 		// 私鑰與 known_hosts（主機金鑰取自 GitHub 官方 meta，不用 ssh-keyscan）
-		// 四段各自一條失敗訊息（不含祕密、不含文章代號）。取主機金鑰失敗只重試一次，兩次都失敗＝exit 1，不退回不驗主機金鑰。
+		// 四段各自一條失敗訊息（不含祕密、不含文章代號）。取主機金鑰最多三次（帶權杖、再帶權杖、不帶權杖），三次都失敗＝exit 1，不退回不驗主機金鑰。
 		let keys;
 		try {
 			let meta;
 			try {
 				meta = await fetchMeta({ token: env.GH_TOKEN });
 			} catch {
-				await new Promise((r) => setTimeout(r, retryDelayMs));
-				meta = await fetchMeta({ token: env.GH_TOKEN });
+				try {
+					await new Promise((r) => setTimeout(r, retryDelayMs));
+					meta = await fetchMeta({ token: env.GH_TOKEN });
+				} catch {
+					// 第三次：不帶權杖（文件沒寫 /meta 收不收 App 權杖；被拒時仍有同一個官方來源的匿名路徑）。不降安全：照樣只收官方金鑰
+					meta = await fetchMeta({});
+				}
 			}
 			keys = (meta.ssh_keys || []).filter((k) => /^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$/.test(k));
 			if (!keys.length) throw new Error('no-keys');

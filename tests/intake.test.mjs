@@ -1229,7 +1229,7 @@ test('初始化：meta 第一次失敗會重試一次，第二次成功就往下
 	assert.equal(n, 2);
 });
 
-test('初始化：meta 兩次都取不到＝exit 1、只試兩次、訊息指名取主機金鑰、後面的步驟都不跑', async () => {
+test('初始化：meta 三次都取不到＝exit 1、剛好試三次、訊息指名取主機金鑰、後面的步驟都不跑', async () => {
 	let n = 0;
 	const meta = async () => {
 		n++;
@@ -1238,10 +1238,25 @@ test('初始化：meta 兩次都取不到＝exit 1、只試兩次、訊息指名
 	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
 	const out = [];
 	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
-	assert.equal(n, 2);
+	assert.equal(n, 3);
 	assert.deepEqual(out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
 	assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'auth'));
 	assert.ok(!calls.some((c) => c.cmd === 'git' && c.args[0] === 'ls-remote'));
+});
+
+test('初始化：權杖被拒（前兩次 throw）、第三次匿名成功＝繼續，且第三次參數沒有 token', async () => {
+	const seen = [];
+	const meta = async (o) => {
+		seen.push(o);
+		if (seen.length < 3) throw new Error('meta');
+		return META();
+	};
+	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(seen.length, 3);
+	assert.deepEqual(seen[0], { token: TOKEN });
+	assert.deepEqual(seen[1], { token: TOKEN });
+	assert.ok(!('token' in seen[2]) && !JSON.stringify(seen[2]).includes(TOKEN) && !JSON.stringify(seen[2]).includes('Authorization'));
 });
 
 test('初始化：meta 回來沒有任何合法金鑰＝取主機金鑰那段失敗（不退回不驗）', async () => {
