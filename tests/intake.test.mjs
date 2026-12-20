@@ -4,11 +4,13 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, urlProblem, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -44,16 +46,44 @@ test('marker 往返；找不到回 null', () => {
 	assert.equal(parseMarker(null), null);
 });
 
-test('decide：同 sha OPEN／MERGED＝skip；OPEN 異 sha＝update；CLOSED 不算；無＝create', () => {
+const APP = 'fake-app';
+/** 組一個「本 App 的 bot 在本 repo 開的」PR（gh 的 login 顯示 app/<slug>） */
+const botPr = (p, slug = 'p') => ({ author: { login: `app/${APP}`, is_bot: true }, isCrossRepository: false, baseRefName: 'main', headRefName: `publish/${slug}`, ...p });
+
+test('decide：同 sha OPEN／MERGED／CLOSED＝skip（退回要黏住）；OPEN 異 sha＝update；無＝create', () => {
 	const r = { slug: 'p', sha: SHA };
 	const body = (sha) => markerOf({ slug: 'p', sha });
-	assert.equal(decide(r, [{ number: 1, state: 'OPEN', body: body(SHA) }]).action, 'skip');
-	assert.equal(decide(r, [{ number: 1, state: 'MERGED', body: body(SHA) }]).action, 'skip');
-	assert.deepEqual(decide(r, [{ number: 2, state: 'OPEN', body: body(SHA2) }]), { action: 'update', number: 2 });
-	assert.equal(decide(r, [{ number: 3, state: 'CLOSED', body: body(SHA) }]).action, 'create');
-	assert.equal(decide(r, [{ number: 3, state: 'MERGED', body: body(SHA2) }]).action, 'create');
-	assert.equal(decide(r, []).action, 'create');
-	assert.equal(decide(r, [{ number: 4, state: 'OPEN', body: '沒標記' }]).action, 'update');
+	assert.deepEqual(decide(r, [botPr({ number: 1, state: 'OPEN', body: body(SHA) })], APP), { action: 'skip', open: true, number: 1 });
+	assert.equal(decide(r, [botPr({ number: 1, state: 'MERGED', body: body(SHA) })], APP).action, 'skip');
+	assert.deepEqual(decide(r, [botPr({ number: 2, state: 'OPEN', body: body(SHA2) })], APP), { action: 'update', number: 2 });
+	assert.deepEqual(decide(r, [botPr({ number: 3, state: 'CLOSED', body: body(SHA) })], APP), { action: 'skip' });
+	assert.equal(decide(r, [botPr({ number: 3, state: 'CLOSED', body: body(SHA2) })], APP).action, 'create', '退回的是別的 sha：這份新草稿要重新送審');
+	assert.equal(decide(r, [botPr({ number: 3, state: 'MERGED', body: body(SHA2) })], APP).action, 'create');
+	assert.equal(decide(r, [], APP).action, 'create');
+	assert.equal(decide(r, [botPr({ number: 4, state: 'OPEN', body: '沒標記' })], APP).action, 'update');
+	assert.equal(decide(r, [botPr({ number: 5, state: 'OPEN', body: body(SHA) }, 'p')], '').action, 'create', '沒給 appSlug＝一個都不認');
+});
+
+test('decide／ownPrs：fork、非 bot、他人、錯的 base／head 的 PR 一律忽略（偽造標記不能讓取稿略過，也不會被改寫）', () => {
+	const r = { slug: 'p', sha: SHA };
+	const mk = markerOf(r);
+	const forged = [
+		botPr({ number: 1, state: 'OPEN', body: mk, isCrossRepository: true }),
+		botPr({ number: 2, state: 'MERGED', body: mk, author: { login: 'attacker', is_bot: false } }),
+		botPr({ number: 3, state: 'OPEN', body: mk, author: { login: `${APP}`, is_bot: false } }),
+		botPr({ number: 4, state: 'OPEN', body: mk, author: { login: 'app/other-app', is_bot: true } }),
+		botPr({ number: 5, state: 'CLOSED', body: mk, baseRefName: 'dev' }),
+		botPr({ number: 6, state: 'OPEN', body: mk, headRefName: 'publish/other' }),
+		botPr({ number: 7, state: 'OPEN', body: mk, isCrossRepository: undefined }),
+		botPr({ number: 8, state: 'OPEN', body: mk, author: null }),
+		null,
+	];
+	assert.deepEqual(ownPrs(forged, APP, 'p'), []);
+	assert.deepEqual(decide(r, forged, APP), { action: 'create' });
+	// 不帶標記的 fork PR 也不會被當成 update 目標
+	assert.deepEqual(decide(r, [botPr({ number: 9, state: 'OPEN', body: '', isCrossRepository: true })], APP), { action: 'create' });
+	// REST 風格的 login 也認
+	assert.equal(ownPrs([botPr({ number: 1, state: 'OPEN', author: { login: `${APP}[bot]` } })], APP, 'p').length, 1);
 });
 
 test('白名單：index.md 與圖片放行', () => {
@@ -145,21 +175,24 @@ const GOOD_RULES = [
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
 const withRule = (patch) => [{ type: 'pull_request', parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, files, prs = [], failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED' }) {
+function fakeRun({ slug, slugs = null, files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED' }) {
 	const calls = [];
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
 		const line = `${cmd} ${args.join(' ')}`;
+		if (onCall) onCall({ cmd, args, cwd: opts.cwd });
 		if (failOn && failOn.test(line)) throw new Error(`boom ${slug}`);
 		if (cmd === 'gh' && args[0] === 'api') return rulesRaw ?? JSON.stringify(rules);
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision });
-		if (cmd === 'git' && args[0] === 'ls-remote') return `${SHA}\trefs/heads/review/${slug}\n`;
-		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return JSON.stringify(prs);
-		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(files).map((n) => `100644 blob ${'c'.repeat(40)}\tposts/${slug}/${n}\0`).join('');
+		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') return remoteBranch ? `${remoteBranch}\t${args[2]}\n` : '';
+		if (cmd === 'git' && args[0] === 'rev-list') return typeof behind === 'string' ? behind : `${behind}\n`;
+		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n`).join('');
+		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return JSON.stringify(typeof prs === 'function' ? prs(args[args.indexOf('--head') + 1].replace(/^publish\//, '')) : (prs ?? []));
+		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(files).map((n) => `100644 blob ${'c'.repeat(40)}\t${args[args.length - 1]}${n}\0`).join('');
 		if (cmd === 'git' && args[0] === 'checkout' && args.includes('FETCH_HEAD')) {
-			const d = join(opts.cwd, 'posts', slug);
+			const d = join(opts.cwd, args[args.length - 1]);
 			mkdirSync(d, { recursive: true });
-			for (const [n, c] of Object.entries(files)) writeFileSync(join(d, n), c);
+			if (!ghost) for (const [n, c] of Object.entries(files)) writeFileSync(join(d, n), c);
 			return '';
 		}
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'create') return 'https://github.com/boy2537341/boy2537341.github.io/pull/7\n';
@@ -186,7 +219,7 @@ test('main create 路徑：force-with-lease、auto-merge、引數裡沒有權杖
 	const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir, pkgDir: ROOT });
 	assert.equal(code, 0, out.join('\n'));
 	const lines = calls.map(cmdLine);
-	assert.ok(lines.some((l) => /^git push --force-with-lease origin publish\/my-post:publish\/my-post$/.test(l)));
+	assert.ok(lines.some((l) => /^git push --force-with-lease=refs\/heads\/publish\/my-post: origin publish\/my-post:publish\/my-post$/.test(l)));
 	assert.ok(lines.some((l) => l === 'gh pr merge --auto --rebase https://github.com/boy2537341/boy2537341.github.io/pull/7'));
 	assert.ok(lines.some((l) => l.startsWith('gh pr create --base main --head publish/my-post')));
 	assert.ok(lines.some((l) => l.startsWith('gh auth setup-git')));
@@ -218,18 +251,18 @@ test('main create 路徑：force-with-lease、auto-merge、引數裡沒有權杖
 });
 
 test('main：同 sha 已有 PR＝略過，不推送', async () => {
-	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [{ number: 1, state: 'MERGED', body: markerOf({ slug: 'my-post', sha: SHA }) }] });
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [botPr({ number: 1, state: 'MERGED', body: markerOf({ slug: 'my-post', sha: SHA }) }, 'my-post')] });
 	const code = await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
 	assert.equal(code, 0);
 	assert.ok(!calls.some((c) => c.args.includes('push')));
 });
 
 test('main update 路徑：OPEN 但 sha 不同＝強推並 gh pr edit', async () => {
-	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [{ number: 9, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA2 }) }] });
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [botPr({ number: 9, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA2 }) }, 'my-post')], remoteBranch: 'd'.repeat(40) });
 	const code = await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
 	assert.equal(code, 0);
 	const lines = calls.map(cmdLine);
-	assert.ok(lines.some((l) => l.includes('push --force-with-lease')));
+	assert.ok(lines.some((l) => l === `git push --force-with-lease=refs/heads/publish/my-post:${'d'.repeat(40)} origin publish/my-post:publish/my-post`));
 	assert.ok(lines.some((l) => l.startsWith('gh pr edit 9 ')));
 	assert.ok(!lines.some((l) => l.startsWith('gh pr create')));
 });
@@ -255,7 +288,7 @@ test('拒收日誌不含 slug、檔名與命中的字；也不推送', async () 
 		const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
 		const text = out.join('\n');
 		assert.equal(code, 1, text);
-		assert.match(text, new RegExp(`拒收 ${slugTag(slug)}：`));
+		assert.match(text, new RegExp(`拒收 ${slugTag(slug, BASE_ENV.BLOG_DENYLIST)}：`));
 		assert.match(text, c.why);
 		for (const leak of [slug, 'evil', 'index.md', 'zzbannedword', 'secret']) assert.ok(!text.toLowerCase().includes(leak.toLowerCase()), `日誌洩出 ${leak}`);
 		assert.ok(!calls.some((x) => x.args.includes('push')));
@@ -362,7 +395,7 @@ test('main：slug 命中禁字、內文乾淨 → 拒收；沒有 pr list、push
 		const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
 		assert.equal(code, 1, slug);
 		const text = out.join('\n');
-		assert.match(text, new RegExp(`拒收 ${slugTag(slug)}：代號命中禁字`));
+		assert.match(text, new RegExp(`拒收 ${slugTag(slug, BASE_ENV.BLOG_DENYLIST)}：代號命中禁字`));
 		assert.ok(!text.includes(slug) && !text.includes('zz'), '日誌洩出 slug');
 		const lines = calls.map(cmdLine);
 		assert.ok(!lines.some((l) => /^gh pr (list|create|edit|merge)/.test(l) || / push /.test(l) || /^git (init|fetch .*depth)/.test(l)), slug);
@@ -472,4 +505,286 @@ test('urlProblem：scheme 判斷在解實體、去空白與控制字元、NFKC �
 	assert.equal(urlProblem('./a.png', { image: true }), false);
 	assert.equal(urlProblem('/a.png', { image: true }), false);
 	assert.equal(urlProblem('%6Aavascript:x'), false, '百分比編碼的 scheme 瀏覽器不會當 scheme（當相對路徑）');
+});
+
+// ---------- 該修 2、3、6：既有 PR 的判斷、退回黏住、遠端已有分支、落後 main ----------
+
+const URL7 = 'https://github.com/boy2537341/boy2537341.github.io/pull/7';
+const mergeCalls = (calls) => calls.filter((c) => c.cmd === 'gh' && c.args[0] === 'pr' && c.args[1] === 'merge');
+
+test('main：fork 或他人開的同名 head PR 不影響判斷——不略過、不改寫、不對它開 auto-merge', async () => {
+	const mk = markerOf({ slug: 'my-post', sha: SHA });
+	const forged = [
+		botPr({ number: 11, state: 'OPEN', body: mk, isCrossRepository: true }, 'my-post'),
+		botPr({ number: 12, state: 'OPEN', body: '', isCrossRepository: true, author: { login: 'attacker' } }, 'my-post'),
+		botPr({ number: 13, state: 'MERGED', body: mk, author: { login: 'attacker' } }, 'my-post'),
+	];
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: forged });
+	const code = await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	assert.equal(code, 0);
+	const lines = calls.map(cmdLine);
+	assert.ok(lines.some((l) => l.startsWith('gh pr create ')), '照常開自己的 PR');
+	assert.ok(!lines.some((l) => /^gh pr edit /.test(l)), '不改寫別人的 PR');
+	assert.deepEqual(mergeCalls(calls).map((c) => c.args[c.args.length - 1]), [URL7], 'auto-merge 只對自己開的那個');
+});
+
+test('main：同一份草稿的 PR 被站長關掉（CLOSED）＝退回黏住，不重開、不推送；草稿 sha 變了才重新送審', async () => {
+	const closed = (sha) => [botPr({ number: 5, state: 'CLOSED', body: markerOf({ slug: 'my-post', sha }) }, 'my-post')];
+	const same = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: closed(SHA) });
+	assert.equal(await main({ run: same.run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.ok(!same.calls.some((c) => c.args.includes('push') || (c.cmd === 'gh' && c.args[1] === 'create')));
+	const changed = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: closed(SHA2) });
+	assert.equal(await main({ run: changed.run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.ok(changed.calls.some((c) => c.cmd === 'gh' && c.args[1] === 'create'));
+});
+
+test('main：create 路徑遇到遠端已有 publish/<slug>（被退回沒刪分支）→ 用明確的 lease 預期 sha 推，不卡死', async () => {
+	const remote = 'e'.repeat(40);
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, remoteBranch: remote });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	const lines = calls.map(cmdLine);
+	assert.ok(lines.includes(`git push --force-with-lease=refs/heads/publish/my-post:${remote} origin publish/my-post:publish/my-post`));
+	assert.ok(lines.indexOf('git ls-remote origin refs/heads/publish/my-post') < lines.findIndex((l) => l.startsWith('git push')));
+});
+
+test('main：ls-remote 回傳看不懂 → 推送步驟失敗、不推', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, failOn: /^git ls-remote origin/ });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.ok(!calls.some((c) => c.args[0] === 'push'));
+});
+
+test('main：同 sha 的 PR 開著但分支落後 main → 用新的 origin/main 重建並推、更新同一個 PR；沒落後就略過', async () => {
+	const prs = [botPr({ number: 21, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA }) }, 'my-post')];
+	const behind = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs, behind: 3, remoteBranch: 'd'.repeat(40) });
+	assert.equal(await main({ run: behind.run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	const lines = behind.calls.map(cmdLine);
+	assert.ok(lines.some((l) => l.startsWith('git push --force-with-lease=refs/heads/publish/my-post:' + 'd'.repeat(40))));
+	assert.ok(lines.some((l) => l.startsWith('gh pr edit 21 ')));
+	assert.ok(lines.some((l) => /^git checkout -q -B publish\/my-post origin\/main$/.test(l)), '建立在目前的 origin/main 上');
+	assert.ok(lines.some((l) => /^git rev-list --count refs\/remotes\/origin\/publish\/my-post\.\.origin\/main$/.test(l)));
+	const fresh = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs, behind: 0 });
+	assert.equal(await main({ run: fresh.run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.ok(!fresh.calls.some((c) => c.args[0] === 'push' || c.args[1] === 'edit'));
+	const garbage = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs, behind: '' });
+	assert.equal(await main({ run: garbage.run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1, '看不懂的數字＝失敗，不當成沒落後');
+	assert.ok(!garbage.calls.some((c) => c.args[0] === 'push'));
+});
+
+// 真的 git：重現 lease.sh／lease2.sh（遠端已有分支、本機沒有追蹤參照）
+function cleanGitEnv() {
+	const e = { ...process.env };
+	for (const k of Object.keys(e)) if (k.startsWith('GIT_')) delete e[k];
+	return e;
+}
+function setupRemote() {
+	const root = mkdtempSync(join(tmpdir(), 'intake-lease-'));
+	madeDirs.push(root);
+	const env = cleanGitEnv();
+	const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+	g(root, 'init', '-q', '--bare', 'remote.git');
+	g(root, 'init', '-q', 'seed');
+	const seed = join(root, 'seed');
+	g(seed, 'checkout', '-q', '-b', 'main');
+	g(seed, 'commit', '-q', '--allow-empty', '-m', 'base');
+	g(seed, 'remote', 'add', 'origin', '../remote.git');
+	g(seed, 'push', '-q', 'origin', 'main');
+	g(seed, 'checkout', '-q', '-b', 'publish/x');
+	g(seed, 'commit', '-q', '--allow-empty', '-m', 'old-closed-pr');
+	g(seed, 'push', '-q', 'origin', 'publish/x');
+	g(root, 'clone', '-q', '--single-branch', '--branch', 'main', 'remote.git', 'site');
+	const site = join(root, 'site');
+	g(site, 'fetch', '-q', 'origin', 'main');
+	return { root, seed, site, env, g };
+}
+const realRun = (env, g) => (cmd, args, opts = {}) => (cmd === 'git' && args[0] === 'commit' ? g(opts.cwd, ...args) : defaultRun(cmd, args, { ...opts, env }));
+
+test('pushWithLease（真 git）：遠端已有 publish/x、本機沒追蹤參照 → 舊寫法被拒、新寫法推得過；遠端沒有分支也推得過', () => {
+	const { site, env, g, root } = setupRemote();
+	g(site, 'checkout', '-q', '-B', 'publish/x', 'origin/main');
+	g(site, 'commit', '-q', '--allow-empty', '-m', 'new-draft');
+	// 舊寫法（lease.sh 重現）：沒有追蹤參照，lease 沒有依據 → stale info
+	assert.throws(() => execFileSync('git', ['push', '--force-with-lease', 'origin', 'publish/x:publish/x'], { cwd: site, env, stdio: 'pipe' }));
+	pushWithLease(realRun(env, g), { cwd: site, env, branch: 'publish/x' });
+	assert.equal(g(site, 'rev-parse', 'HEAD').trim(), g(root, '--git-dir=remote.git', 'rev-parse', 'refs/heads/publish/x').trim());
+	// 新分支（lease2.sh）
+	g(site, 'checkout', '-q', '-B', 'publish/y', 'origin/main');
+	g(site, 'commit', '-q', '--allow-empty', '-m', 'new-post');
+	pushWithLease(realRun(env, g), { cwd: site, env, branch: 'publish/y' });
+	assert.equal(g(site, 'rev-parse', 'HEAD').trim(), g(root, '--git-dir=remote.git', 'rev-parse', 'refs/heads/publish/y').trim());
+});
+
+test('pushWithLease（真 git）：問完遠端到推送之間遠端又被別人推進 → lease 擋下，不蓋掉', () => {
+	const { site, seed, env, g, root } = setupRemote();
+	g(site, 'checkout', '-q', '-B', 'publish/x', 'origin/main');
+	g(site, 'commit', '-q', '--allow-empty', '-m', 'new-draft');
+	const base = realRun(env, g);
+	const racy = (cmd, args, opts) => {
+		if (cmd === 'git' && args[0] === 'push') {
+			g(seed, 'commit', '-q', '--allow-empty', '-m', 'someone-else');
+			g(seed, 'push', '-q', 'origin', 'publish/x');
+		}
+		return base(cmd, args, opts);
+	};
+	const before = g(root, '--git-dir=remote.git', 'rev-parse', 'refs/heads/publish/x').trim();
+	assert.throws(() => pushWithLease(racy, { cwd: site, env, branch: 'publish/x' }));
+	assert.notEqual(g(root, '--git-dir=remote.git', 'rev-parse', 'refs/heads/publish/x').trim(), g(site, 'rev-parse', 'HEAD').trim());
+	assert.notEqual(before, '');
+});
+
+// ---------- 該修 7：小項 ----------
+
+test('7a imageMagicOk／stripImage：先驗檔頭再交給 sharp（偽裝的 tiff／svg／文字不會碰到 sharp）', async () => {
+	const mk = (fmt) => sharp({ create: { width: 4, height: 4, channels: 3, background: '#123' } })[fmt]().toBuffer();
+	for (const fmt of ['jpeg', 'png', 'webp']) assert.equal(imageMagicOk(await mk(fmt)), true, fmt);
+	for (const fmt of ['tiff', 'gif']) assert.equal(imageMagicOk(await mk(fmt)), false, fmt);
+	assert.equal(imageMagicOk(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), false);
+	assert.equal(imageMagicOk(Buffer.alloc(0)), false);
+	assert.equal(imageMagicOk(Buffer.from('RIFF....WAVEfmt ')), false);
+	const boom = () => {
+		throw new Error('sharp 不該被呼叫');
+	};
+	await assert.rejects(stripImage(await mk('tiff'), boom), /image-magic/);
+});
+
+test('7b safeTitle 與 PR 內文：@提及、Closes #N 不會生效；標題以 code 包起來且沒有反引號', async () => {
+	assert.equal(safeTitle('看 @alice 修 #12 的 `x`'), '看 ＠alice 修 ＃12 的 x');
+	assert.equal(safeTitle('C# 筆記'), 'C# 筆記');
+	const md = FM.replace('title: 測試', 'title: 看 @alice Closes #12 的 `x`');
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': md } });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	const commit = calls.find((c) => c.args.includes('commit'));
+	const create = calls.find((c) => c.cmd === 'gh' && c.args[1] === 'create');
+	for (const text of [commit.args[commit.args.indexOf('-m') + 1], create.args[create.args.indexOf('--title') + 1]]) assert.ok(!/@|#\d|`/.test(text), text);
+	const body = create.args[create.args.indexOf('--body') + 1];
+	assert.match(body, /新文章：`看 @alice Closes #12 的 x`/);
+	assert.equal(body.split('`').length - 1, 4, '標題 code 兩個＋草稿 sha 兩個，標題內沒有多的反引號');
+});
+
+test('7c 每輪最多 3 條 PR，其餘留下一輪，日誌只寫條數；已略過的不佔額度', async () => {
+	const slugs = ['aa-1', 'bb-2', 'cc-3', 'dd-4', 'ee-5'];
+	const { run, calls } = fakeRun({ slug: 'x', slugs, files: { 'index.md': FM } });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'create').length, 3);
+	const text = out.join('\n');
+	assert.match(text, /還有 2 條待處理/);
+	for (const sl of ['dd-4', 'ee-5']) assert.ok(!text.includes(sl));
+	// 前兩條已有 PR（略過）→ 後面的仍能拿到額度
+	const done = new Set(['aa-1', 'bb-2']);
+	const r2 = fakeRun({ slug: 'x', slugs, files: { 'index.md': FM }, prs: (sl) => (done.has(sl) ? [botPr({ number: 1, state: 'MERGED', body: markerOf({ slug: sl, sha: SHA }) }, sl)] : []) });
+	const out2 = [];
+	assert.equal(await main({ run: r2.run, env: BASE_ENV, log: (m) => out2.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(r2.calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'create').length, 3);
+	assert.ok(!out2.join('\n').includes('待處理'));
+});
+
+test('7d 拒收標籤是以 BLOG_DENYLIST 為金鑰的 HMAC：不是裸 sha256，換金鑰就變', () => {
+	const bare = createHash('sha256').update('my-post').digest('hex').slice(0, 8);
+	assert.notEqual(slugTag('my-post', 'zzbannedword'), bare);
+	assert.notEqual(slugTag('my-post', 'zzbannedword'), slugTag('my-post', 'another-key'));
+	assert.equal(slugTag('my-post', 'zzbannedword'), slugTag('my-post', 'zzbannedword'));
+	assert.match(slugTag('my-post', 'k'), /^[0-9a-f]{8}$/);
+});
+
+// ---------- 該修 5：四道關的測試（對應突變 N5、N8、N9、N11、N15）----------
+
+const PNG = () => sharp({ create: { width: 4, height: 4, channels: 3, background: '#345' } }).png().toBuffer();
+const JPG_EXIF = () => sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } }).withExif({ IFD0: { Copyright: 'zz-fake-owner' } }).jpeg().toBuffer();
+
+test('main：check-sensitive 失敗 → 拒收、不推送、日誌不含 slug 與錯誤全文', async () => {
+	const slug = 'secret-slug-name';
+	const { run, calls } = fakeRun({ slug, files: { 'index.md': FM }, failOn: /check-sensitive/ });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	const text = out.join('\n');
+	assert.match(text, /通用去敏掃描未過/);
+	assert.ok(!text.includes(slug) && !text.includes('boom'));
+	assert.ok(!calls.some((c) => c.args.includes('push') || c.args.includes('commit')));
+});
+
+test('main：帶 EXIF 的圖片經 main 寫出後沒有 EXIF（stripImage 真的有被呼叫）', async () => {
+	const siteDir = newSite();
+	let seen = null;
+	const { run } = fakeRun({
+		slug: 'my-post',
+		files: { 'index.md': FM, 'a.jpg': await JPG_EXIF() },
+		onCall: ({ cmd, args }) => {
+			if (cmd === 'git' && args[0] === 'add') seen = readFileSync(join(siteDir, 'src', 'content', 'blog', 'my-post', 'a.jpg'));
+		},
+	});
+	assert.ok((await sharp(await JPG_EXIF()).metadata()).exif, '前置條件');
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir, pkgDir: ROOT }), 0);
+	assert.ok(seen, '圖片有被寫出');
+	const meta = await sharp(seen).metadata();
+	assert.equal(meta.exif, undefined);
+	assert.equal(meta.format, 'jpeg');
+});
+
+test('main：偽裝成圖片的檔案（svg 改名、tiff）拒收，不推送', async () => {
+	for (const bytes of [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'), await sharp({ create: { width: 4, height: 4, channels: 3, background: '#000' } }).tiff().toBuffer()]) {
+		const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM, 'a.png': bytes } });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+		assert.match(out.join('\n'), /圖片無法處理/);
+		assert.ok(!calls.some((c) => c.args.includes('push')));
+	}
+});
+
+test('main：檔名含禁字 → 拒收（內文乾淨、圖片是真的），不推送，日誌不含檔名', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '乾淨\n', 'zzbannedword.png': await PNG() } });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	const text = out.join('\n');
+	assert.match(text, /禁字 1 處/);
+	assert.ok(!text.toLowerCase().includes('zzbanned') && !text.includes('png'));
+	assert.ok(!calls.some((c) => c.args.includes('push') || c.args.includes('commit')));
+});
+
+test('main：lstat／讀檔丟出未預期錯誤時，日誌不含 slug、路徑與例外訊息', async () => {
+	const slug = 'secret-slug-name';
+	// ghost：ls-tree 說有檔、checkout 卻沒寫出來 → lstat 丟 ENOENT（訊息含 /posts/<slug>/ 路徑）
+	const { run, calls } = fakeRun({ slug, files: { 'index.md': FM }, ghost: true });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	const text = out.join('\n');
+	assert.match(text, /未預期的錯誤/);
+	for (const leak of [slug, 'ENOENT', 'posts', 'index.md', 'no such file', 'lstat']) assert.ok(!text.includes(leak), `日誌洩出 ${leak}`);
+	assert.ok(!calls.some((c) => c.args.includes('push')));
+});
+
+test('setDraftFalse：行尾註解、加引號的鍵、CRLF、沒有 draft 行都只留一個 draft: false（不補出重複鍵）', () => {
+	const count = (t) => (t.match(/^["']?draft["']?\s*:/gm) || []).length;
+	const cases = [
+		'---\ntitle: t\ndraft: true # 註解\n---\n內文\n',
+		'---\ntitle: t\n"draft": true\n---\n內文\n',
+		"---\ntitle: t\n'draft' : true  # x\n---\n內文\n",
+		'---\r\ntitle: t\r\ndraft: true\r\n---\r\n內文\r\n',
+		'---\ntitle: t\ndraft: yes\n---\n內文\n',
+		'---\ntitle: t\n---\n內文\n',
+	];
+	for (const c of cases) {
+		const out = setDraftFalse(c);
+		assert.equal(count(out), 1, JSON.stringify(c));
+		assert.match(out, /^draft: false\r?$/m, JSON.stringify(c));
+		assert.ok(!/draft["']?\s*:\s*(true|yes)/.test(out), JSON.stringify(c));
+		assert.ok(out.endsWith('內文\n') || out.endsWith('內文\r\n'));
+	}
+	assert.equal(setDraftFalse('---\ntitle: t\nnested:\n  draft: true\n---\n'), '---\ndraft: false\ntitle: t\nnested:\n  draft: true\n---\n', '縮排的 draft 不是頂層鍵，不動');
+});
+
+test('main：寫出的 index.md 一定是 draft: false（含行尾註解與加引號鍵的寫法），草稿的 draft: true 不會上線', async () => {
+	for (const fm of [FM, FM.replace('draft: true', 'draft: true # 註解'), FM.replace('draft: true', '"draft": true'), FM.replace('draft: true\n', '')]) {
+		const siteDir = newSite();
+		let seen = '';
+		const { run } = fakeRun({
+			slug: 'my-post',
+			files: { 'index.md': fm + '內文\n' },
+			onCall: ({ cmd, args }) => {
+				if (cmd === 'git' && args[0] === 'add') seen = readFileSync(join(siteDir, 'src', 'content', 'blog', 'my-post', 'index.md'), 'utf8');
+			},
+		});
+		assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir, pkgDir: ROOT }), 0);
+		assert.equal((seen.match(/^["']?draft["']?\s*:/gm) || []).length, 1, seen);
+		assert.match(seen, /^draft: false$/m);
+	}
 });
