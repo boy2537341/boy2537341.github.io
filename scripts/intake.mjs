@@ -416,6 +416,7 @@ export function compactForms(term) {
 	const forms = new Set();
 	for (const v of [t, t.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')]) {
 		forms.add(v.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]/g, ''));
+		forms.add(v.normalize('NFC').replace(/[^a-z0-9]/g, '')); // 非 ASCII 字母整個被丟掉的轉法（ö→空）
 	}
 	return [...forms].filter((x) => x.length >= SLUG_COMPACT_MIN);
 }

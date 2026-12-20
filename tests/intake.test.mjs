@@ -1013,6 +1013,7 @@ test('slugDenied：禁字含 _ . \' · 空白 連字號、帶附加符號的字�
 	}
 	assert.equal(slugDenied('zzwoerd-x', parseTerms('zzwörd')), true, 'ö→oe 的轉寫');
 	assert.equal(slugDenied('zzword-x', parseTerms('zzwörd')), true, 'ö→o');
+	assert.equal(slugDenied('zzw-rd-x', parseTerms('zzwörd')), true, 'ö 被丟掉');
 	assert.equal(slugDenied('clean-notes', parseTerms('zz.banned_word')), false);
 	// 太短不比：2 字元的詞不會誤擋一般代號；3 字元的詞比
 	assert.equal(SLUG_COMPACT_MIN, 3);
