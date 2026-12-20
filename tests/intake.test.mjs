@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -981,4 +981,37 @@ test('checkMarkdown：「渲染用正文」與 Astro 的 parseFrontmatter＋trim
 	const body = parseFrontmatter(src, { frontmatter: 'empty-with-spaces' }).content.trim();
 	assert.equal(body, '縮排首行', 'Astro 把正文 trim 掉前導空白——檢查必須看這份');
 	assert.equal(checkMarkdown(src).ok, true, '縮排被 trim 掉後只是普通文字，放行');
+});
+
+// ---------- 第 2 輪 2：代號與禁字的「精簡形」比對 ----------
+
+test('slugDenied：禁字含 _ . \' · 空白 連字號、帶附加符號的字母，轉成代號後也擋；太短的詞不比；純中文詞維持原比對', async () => {
+	const { parseTerms } = await import('../scripts/denyscan.mjs');
+	const slugs = ['zzbannedword-notes', 'zz-banned-word', 'my-zzbannedword', 'zzbannedword'];
+	for (const term of ['zz.banned_word', 'zz banned-word', 'zzbännedword', "zz'banned·word", 'ZZ-Banned-Word', 'zzbannedword']) {
+		for (const slug of slugs) assert.equal(slugDenied(slug, parseTerms(term)), true, `${term} / ${slug}`);
+	}
+	assert.equal(slugDenied('zzwoerd-x', parseTerms('zzwörd')), true, 'ö→oe 的轉寫');
+	assert.equal(slugDenied('zzword-x', parseTerms('zzwörd')), true, 'ö→o');
+	assert.equal(slugDenied('clean-notes', parseTerms('zz.banned_word')), false);
+	// 太短不比：2 字元的詞不會誤擋一般代號；3 字元的詞比
+	assert.equal(SLUG_COMPACT_MIN, 3);
+	assert.deepEqual(compactForms('a.b'), []);
+	assert.equal(slugDenied('about-me', parseTerms('a.b')), false);
+	assert.equal(slugDenied('abc-notes', parseTerms('a.b.c')), true);
+	assert.equal(slugDenied('cab-notes', parseTerms('a.b')), false);
+	// 純中日韓詞的精簡形是空的，不會因此擋掉所有代號
+	assert.deepEqual(compactForms('公司全名'), []);
+	assert.equal(slugDenied('my-post', parseTerms('公司全名')), false);
+});
+test('main：禁字有 _／.／附加符號的變形時，對應代號仍拒收且沒有任何 gh／push 動作、日誌不含 slug', async () => {
+	for (const [list, slug] of [['zz.banned_word', 'zzbannedword-notes'], ['zz banned-word', 'zz-banned-word'], ['zzbännedword', 'zzbannedword-notes']]) {
+		const { run, calls } = fakeRun({ slug, files: { 'index.md': FM + '乾淨\n' } });
+		const out = [];
+		const code = await main({ run, env: { ...BASE_ENV, BLOG_DENYLIST: list }, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+		assert.equal(code, 1, list);
+		assert.match(out.join('\n'), /代號命中禁字/);
+		assert.ok(!out.join('\n').includes(slug));
+		assert.ok(!calls.some((c) => /^gh pr|push/.test(cmdLine(c))), list);
+	}
 });
