@@ -9,17 +9,25 @@
 //   BLOG_DENYLIST      禁字清單（一行一個）
 //   APP_SLUG           App 的 slug（commit 作者是 <slug>[bot]）
 //   APP_USER_ID        App bot 的數字 user id
-// 做的事（每一篇 review/<代號>）
-//   1. 比對既有 PR：同一份草稿 sha 已開過（OPEN 或 MERGED）就略過；有 OPEN 但 sha 不同就強推更新；否則新開。
+// 做的事
+//   0. 🔴 每輪最前段：讀 rules/branches/main，要求 branch ruleset 的 pull_request 規則四項都生效（核准數≥1、Code Owners、
+//      推新內容撤銷核准、最新推送需他人核准）；任一項不符或讀不到就整輪不動（exit 1，日誌固定一行、不含 slug）。
+//   每一篇 review/<代號>（每輪最多開／更新 3 條 PR，其餘留下一輪）：
+//   1. 代號先過禁字掃描（在任何會帶出代號的動作之前）。比對既有 PR：只認本 App 的 bot 在本 repo 開的 PR；
+//      同一份草稿 sha 已有 PR（OPEN、MERGED、CLOSED 都算）就略過——站長關掉＝退回，草稿有新 commit 才重新送審；
+//      OPEN 的同 sha PR 若分支落後 origin/main，用新的 origin/main 重建並推；有 OPEN 但 sha 不同就強推更新；否則新開。
 //   2. 取檔：只拿 posts/<代號>/ 第一層的 index.md 與 jpg／jpeg／png／webp。其他任何檔（.mdx、.svg、子資料夾、
 //      符號連結…）都整篇拒收——.mdx 會在建置時執行程式碼，而 PR 的 CI 拿得到 repo 祕密。
-//   3. 內容檢查（欄位、原始 HTML 規則）、draft 改 false、圖片重新編碼去 EXIF。
-//   4. 🔴 推送之前掃描完：禁字（scripts/denyscan.mjs）與 scripts/check-sensitive.mjs；PR 一開全世界都看得到。
-//   5. 從 origin/main 開／重設 publish/<代號>，以 App bot 身分 commit，force-with-lease 推送，開或更新 PR，
-//      嘗試啟用 auto-merge（站長在手機按 Approve 後自動合併、deploy.yml 上線）。
-// 🔴 公開日誌：拒收與失敗只印「slug 的 sha256 前 8 碼＋規則名」，不印 slug、檔名、行內容、命中的字、錯誤全文。
+//   3. 內容檢查（欄位、HTML 實體先解、原始 HTML 標籤白名單、連結與圖片網址 scheme）、draft 改 false、
+//      圖片先驗檔頭再用 sharp 重新編碼去 EXIF。
+//   4. 🔴 推送之前掃描完：禁字（scripts/denyscan.mjs，含檔名與百分比／實體／YAML 跳脫／切字的正規化版本）與
+//      scripts/check-sensitive.mjs；PR 一開全世界都看得到。
+//   5. 從 origin/main 開／重設 publish/<代號>，以 App bot 身分 commit，用 --force-with-lease=<ref>:<遠端現況 sha> 推送，
+//      開或更新 PR；再讀一次 reviewDecision，必須是 REVIEW_REQUIRED 才 gh pr merge --auto（站長在手機按 Approve 後
+//      自動合併、deploy.yml 上線）。
+// 🔴 公開日誌：拒收與失敗只印「以 BLOG_DENYLIST 為金鑰的 HMAC 前 8 碼＋規則名」，不印 slug、檔名、行內容、命中的字、錯誤全文。
 //    成功開 PR 才印 slug 與 PR 網址（PR 本來就公開）。
-// 退出碼：0 全部處理完（含略過）；1 有任何一篇拒收或步驟失敗；2 缺環境變數或用法錯。
+// 退出碼：0 全部處理完（含略過）；1 有任何一篇拒收或步驟失敗，或審查規則未就緒；2 缺環境變數或用法錯。
 
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';

@@ -175,7 +175,7 @@ const GOOD_RULES = [
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
 const withRule = (patch) => [{ type: 'pull_request', parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, slugs = null, files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED' }) {
+function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED' }) {
 	const calls = [];
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
@@ -192,7 +192,7 @@ function fakeRun({ slug, slugs = null, files, prs = null, remoteBranch = '', beh
 		if (cmd === 'git' && args[0] === 'checkout' && args.includes('FETCH_HEAD')) {
 			const d = join(opts.cwd, args[args.length - 1]);
 			mkdirSync(d, { recursive: true });
-			if (!ghost) for (const [n, c] of Object.entries(files)) writeFileSync(join(d, n), c);
+			if (!ghost) for (const [n, c] of Object.entries(files)) (dirNames.includes(n) ? mkdirSync(join(d, n)) : writeFileSync(join(d, n), c));
 			return '';
 		}
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'create') return 'https://github.com/boy2537341/boy2537341.github.io/pull/7\n';
@@ -787,4 +787,40 @@ test('main：寫出的 index.md 一定是 draft: false（含行尾註解與加�
 		assert.equal((seen.match(/^["']?draft["']?\s*:/gm) || []).length, 1, seen);
 		assert.match(seen, /^draft: false$/m);
 	}
+});
+
+// ---------- 補強：舊規則的單項測試（對應原本活下來的突變 N1～N4、N12、N16）----------
+
+test('checkMarkdown：純文字出現 javascript:／vbscript:／data:text/html 也拒收（不只在連結裡）；引號後接 on*= 也拒收', () => {
+	for (const b of ['看 data:text/html,x', '看 DATA:TEXT/HTML;base64,x', '寫成 javascript:void(0)', '寫成 vbscript:x', '文字 x"onmouseover=alert(1)', "文字 x'onfocus=1", '文字 a/onerror=1']) {
+		assert.equal(checkMarkdown(FM + b + '\n').ok, false, b);
+	}
+	assert.ok(checkMarkdown(FM + 'data:text/html,x\n').reasons.includes('data:text/html 連結'));
+	assert.ok(checkMarkdown(FM + '文字 x"onmouseover=1\n').reasons.includes('事件屬性'));
+});
+
+test('白名單：子模組（160000）即使檔名像圖片也拒收；INDEX.md／Index.md 不當成 index.md', () => {
+	const f = (rel, mode = '100644') => ({ mode, rel });
+	assert.equal(checkFiles([f('index.md'), f('m.png', '160000')]).ok, false);
+	assert.equal(checkFiles([f('index.md'), f('l.png', '120000')]).ok, false);
+	assert.ok(checkFiles([f('index.md'), f('m.png', '160000')]).reasons.includes('非一般檔案'));
+	assert.equal(checkFiles([f('index.md'), f('INDEX.md')]).ok, false);
+	assert.equal(checkFiles([f('Index.md')]).ok, false);
+	assert.ok(checkFiles([f('index.md'), f('Index.md')]).reasons.includes('檔案類型不收'));
+});
+
+test('decide：標記裡的 slug 不同（同 sha）不算同一篇', () => {
+	const r = { slug: 'p', sha: SHA };
+	const other = markerOf({ slug: 'other', sha: SHA });
+	assert.deepEqual(decide(r, [botPr({ number: 1, state: 'OPEN', body: other })], APP), { action: 'update', number: 1 });
+	assert.deepEqual(decide(r, [botPr({ number: 1, state: 'MERGED', body: other })], APP), { action: 'create' });
+	assert.deepEqual(decide(r, [botPr({ number: 1, state: 'CLOSED', body: other })], APP), { action: 'create' });
+});
+
+test('main：checkout 後檔案不是一般檔案（lstat）→ 拒收「非一般檔案」，不推送', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM, 'a.png': 'x' }, dirNames: ['a.png'] });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.match(out.join('\n'), /非一般檔案/);
+	assert.ok(!calls.some((c) => c.args.includes('push')));
 });
