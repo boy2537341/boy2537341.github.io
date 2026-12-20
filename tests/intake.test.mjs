@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main, defaultMeta, META_TIMEOUT_MS, META_RETRY_DELAY_MS } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -1275,4 +1275,68 @@ test('初始化：gh 登入與 fetch main 失敗各自指名，且訊息不含�
 		assert.deepEqual(out, [msg]);
 		assert.ok(!out.join('').includes(TOKEN) && !out.join('').includes('FAKEKEYBODY') && !out.join('').includes('my-post'));
 	}
+});
+
+// ---------- 初始化：過濾正則負向、defaultMeta、等待、寫檔段（釘住存活突變） ----------
+
+test('初始化：夾換行／尾巴／空白／非 base64 的金鑰字串一律不寫進 known_hosts', async () => {
+	const bad = ['ssh-ed25519 AAAA\n@cert-authority * ssh-ed25519 EVIL', 'ssh-rsa AAAA trailing', 'ssh-rsa AAAA\n', 'ssh-rsa AA AA', 'ssh-rsa AA!!AA', 'ssh-rsa AAAA\rx'];
+	const good = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE';
+	let hosts = null;
+	const { run: inner } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const run = (cmd, args, opts = {}) => {
+		if (cmd === 'git' && args[0] === 'ls-remote' && hosts === null) hosts = readFileSync(/UserKnownHostsFile=(\S+)/.exec(opts.env.GIT_SSH_COMMAND)[1], 'utf8');
+		return inner(cmd, args, opts);
+	};
+	const meta = async () => ({ ssh_keys: [...bad, good] });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(hosts, 'github.com ' + good + '\n');
+});
+
+test('defaultMeta：有 token 才帶 Authorization、標頭每次新建、有逾時 signal', async () => {
+	const calls = [];
+	const f = async (url, init) => {
+		calls.push({ url, init });
+		return { ok: true, json: async () => ({ ssh_keys: [] }) };
+	};
+	await defaultMeta({ token: TOKEN }, f);
+	await defaultMeta({}, f);
+	await defaultMeta(undefined, f);
+	assert.equal(calls[0].url, 'https://api.github.com/meta');
+	assert.equal(calls[0].init.headers.Authorization, 'Bearer ' + TOKEN);
+	for (const c of calls.slice(1)) assert.ok(!('Authorization' in c.init.headers) && !JSON.stringify(c.init.headers).includes(TOKEN));
+	assert.notEqual(calls[0].init.headers, calls[1].init.headers);
+	assert.notEqual(calls[1].init.headers, calls[2].init.headers);
+	for (const c of calls) assert.ok(c.init.signal instanceof AbortSignal);
+	assert.ok(META_TIMEOUT_MS > 0 && META_TIMEOUT_MS <= 30_000);
+});
+
+test('defaultMeta：非 2xx 丟固定字串、不帶權杖', async () => {
+	await assert.rejects(() => defaultMeta({ token: TOKEN }, async () => ({ ok: false, status: 401 })), (e) => e.message === 'meta' && !String(e.stack).includes(TOKEN));
+});
+
+test('初始化：預設等待在合理範圍；第二次前等一次、第三次前不再等', async () => {
+	assert.ok(META_RETRY_DELAY_MS > 0 && META_RETRY_DELAY_MS <= 5000);
+	const sleeps = [];
+	let n = 0;
+	const meta = async () => {
+		n++;
+		throw new Error('meta');
+	};
+	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: meta, retryDelayMs: 7, sleep: async (ms) => void sleeps.push(ms), siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.equal(n, 3);
+	assert.deepEqual(sleeps, [7]);
+});
+
+test('初始化：寫金鑰檔失敗＝exit 1、固定訊息不含金鑰、後面步驟不跑', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const out = [];
+	const writeFile = () => {
+		throw new Error(KEY + TOKEN);
+	};
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, writeFile, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.deepEqual(out, ['步驟失敗：初始化・寫金鑰檔與 known_hosts']);
+	assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'auth'));
+	assert.ok(!calls.some((c) => c.cmd === 'git' && c.args[0] === 'ls-remote'));
 });

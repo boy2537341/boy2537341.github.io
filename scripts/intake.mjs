@@ -501,10 +501,12 @@ export function defaultRun(cmd, args, opts = {}) {
 }
 
 // 帶 App 權杖取（額度算在權杖上；匿名請求與別人共用 runner 出口 IP 的每小時 60 次額度，容易被限流）。同一個官方來源。
-async function defaultMeta({ token } = {}) {
+export const META_TIMEOUT_MS = 15_000; // 單次請求上限：沒有它，連上不回應要 303 秒才放棄，三次會撞 job 的 15 分鐘上限
+export const META_RETRY_DELAY_MS = 1500;
+export async function defaultMeta({ token } = {}, fetchImpl = fetch) {
 	const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'blog-intake' };
 	if (token) headers.Authorization = `Bearer ${token}`;
-	const res = await fetch('https://api.github.com/meta', { headers });
+	const res = await fetchImpl('https://api.github.com/meta', { headers, signal: AbortSignal.timeout(META_TIMEOUT_MS) });
 	if (!res.ok) throw new Error('meta');
 	return res.json();
 }
@@ -514,7 +516,7 @@ const MAX_PRS_PER_RUN = 3; // 每輪最多開／更新幾條 PR（PR 是公開�
 const MAX_REFS_PER_RUN = 50; // 每輪最多處理幾條 review 分支（防逾時）。拒收不佔 PR 名額、不另設上限：拒收不推送、成本低
 const REQUIRED = ['DRAFTS_DEPLOY_KEY', 'GH_TOKEN', 'BLOG_DENYLIST', 'APP_SLUG', 'APP_USER_ID'];
 
-export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, retryDelayMs = 1500, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
+export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, retryDelayMs = META_RETRY_DELAY_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), writeFile = writeFileSync, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
 	const missing = REQUIRED.filter((k) => !env[k] || !String(env[k]).trim());
 	if (missing.length) {
 		log(`缺環境變數：${missing.join('、')}`);
@@ -576,7 +578,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 				meta = await fetchMeta({ token: env.GH_TOKEN });
 			} catch {
 				try {
-					await new Promise((r) => setTimeout(r, retryDelayMs));
+					await sleep(retryDelayMs);
 					meta = await fetchMeta({ token: env.GH_TOKEN });
 				} catch {
 					// 第三次：不帶權杖（文件沒寫 /meta 收不收 App 權杖；被拒時仍有同一個官方來源的匿名路徑）。不降安全：照樣只收官方金鑰
@@ -590,8 +592,8 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			return 1;
 		}
 		try {
-			writeFileSync(knownHosts, keys.map((k) => `github.com ${k}`).join('\n') + '\n');
-			writeFileSync(keyFile, env.DRAFTS_DEPLOY_KEY.replace(/\r\n/g, '\n').replace(/\s*$/, '\n'), { mode: 0o600 });
+			writeFile(knownHosts, keys.map((k) => `github.com ${k}`).join('\n') + '\n');
+			writeFile(keyFile, env.DRAFTS_DEPLOY_KEY.replace(/\r\n/g, '\n').replace(/\s*$/, '\n'), { mode: 0o600 });
 		} catch {
 			log('步驟失敗：初始化・寫金鑰檔與 known_hosts');
 			return 1;
