@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { countDenyHits, parseTerms } from './denyscan.mjs';
+import { countDenyHits, decodeEntities, parseTerms } from './denyscan.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // 拆成兩段拼：整串寫出來會被 check-sensitive 的「私人信箱」規則誤判
@@ -114,6 +114,74 @@ const HTML_RULES = [
 	['數字字元實體', /&#x?[0-9a-f]+;?/i],
 ];
 
+// 原始 HTML 標籤白名單。統計（2026-12-20）：網站 repo 與草稿 repo 現有文章沒有任何原始 HTML 標籤，也沒有圖片連結，
+// 所以沒有「現況用到的」可依；這裡取常見排版標籤。其餘（meta、base、link、svg、math、animate、set、iframe、object、embed、
+// form、style、script、a、div、span…）一律拒收；連結請用 Markdown。屬性白名單同理：沒列的（含 on*、style）一律拒收。
+const ALLOWED_TAGS = new Set(['br', 'details', 'summary', 'kbd', 'sub', 'sup', 'img']);
+const ALLOWED_ATTRS = { img: new Set(['src', 'alt', 'title', 'width', 'height']), details: new Set(['open']) };
+const LINK_SCHEMES = new Set(['http', 'https', 'mailto']);
+const TAG_AT = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[a-zA-Z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/y;
+const ATTR_AT = /\s+([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gy;
+
+/** 網址有問題嗎？先解實體、去掉空白／控制／不可見字元、NFKC（全形冒號），再看 scheme。圖片只准相對路徑；連結只准 http／https／mailto／相對。 */
+export function urlProblem(raw, { image = false } = {}) {
+	let u = decodeEntities(String(raw))
+		.normalize('NFKC')
+		.replace(/[\u0000-\u0020\u007f-\u009f\u00ad\u200b-\u200f\u2028\u2029\u2060\ufeff]/g, '');
+	u = u.replace(/^<|>$/g, '');
+	const m = u.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+	if (m) return image ? true : !LINK_SCHEMES.has(m[1].toLowerCase());
+	if (/^[/\\]{2}/.test(u)) return true; // //host、\\host、/\host（瀏覽器把反斜線當斜線）：協定相對＝外站
+	return false;
+}
+
+/** 原始 HTML 與網址檢查；回傳規則名陣列（只有規則名，不含命中的字）。 */
+function htmlProblems(text) {
+	const out = new Set();
+	// 1) 標籤白名單（結構以原文為準：實體在標籤名與屬性界線上不會被瀏覽器解開）
+	for (const m of text.matchAll(/<(?!\s)(\/?)([^\s/>]*)/g)) {
+		const i = m.index;
+		const name = m[2];
+		if (name.startsWith('!--')) continue;
+		if (name === '' && m[1] === '') continue; // 單獨的 <（例如 a <> b）
+		if (/^[!?]/.test(name)) {
+			out.add('HTML 宣告或處理指令');
+			continue;
+		}
+		if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(name)) continue; // 自動連結 <https://…>，網址另行檢查
+		if (!/^[a-zA-Z]/.test(name)) continue; // < 後面不是字母：不是標籤
+		TAG_AT.lastIndex = i;
+		const t = TAG_AT.exec(text);
+		const tag = (t ? t[2] : name.replace(/[^a-zA-Z0-9].*$/, '')).toLowerCase();
+		if (!ALLOWED_TAGS.has(tag)) {
+			out.add('HTML 標籤不在白名單');
+			continue;
+		}
+		if (!t) {
+			out.add('HTML 標籤格式不合規');
+			continue;
+		}
+		if (t[1]) continue; // 結束標籤
+		const allowed = ALLOWED_ATTRS[tag] || new Set();
+		ATTR_AT.lastIndex = 0;
+		const attrs = t[3] || '';
+		let am;
+		while ((am = ATTR_AT.exec(attrs))) {
+			const an = am[1].toLowerCase();
+			if (!allowed.has(an)) out.add('HTML 屬性不在白名單');
+			else if (an === 'src' && urlProblem(am[2] ?? am[3] ?? am[4] ?? '', { image: true })) out.add('圖片網址不合規');
+		}
+	}
+	// 2) Markdown 連結與圖片的網址
+	const dest = '(<[^>]*>|[^\\s)]*)';
+	for (const m of text.matchAll(new RegExp('\\]\\(\\s*' + dest, 'g'))) if (urlProblem(m[1])) out.add('連結網址不合規');
+	for (const m of text.matchAll(new RegExp('!\\[[^\\]]*\\]\\(\\s*' + dest, 'g'))) if (urlProblem(m[1], { image: true })) out.add('圖片網址不合規');
+	for (const m of text.matchAll(new RegExp('^[ \\t]{0,3}\\[[^\\]]+\\]:[ \\t]*' + dest, 'gm'))) if (urlProblem(m[1])) out.add('連結網址不合規');
+	for (const m of text.matchAll(/<([a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*)>/g)) if (urlProblem(m[1])) out.add('連結網址不合規');
+	if (/!\[[^\]]*\]\s*\[/.test(text)) out.add('參照式圖片不收');
+	return out;
+}
+
 /** 內容檢查：frontmatter 欄位與原始 HTML 規則。reasons 只寫規則名，不寫命中的字。 */
 export function checkMarkdown(text) {
 	const reasons = [];
@@ -124,12 +192,24 @@ export function checkMarkdown(text) {
 			if (!new RegExp(`^${key}:\\s*\\S`, 'm').test(fm[1])) reasons.push(`欄位缺 ${key}`);
 		}
 	}
-	for (const [name, re] of HTML_RULES) if (re.test(text)) reasons.push(name);
-	// 去掉所有空白再比：擋 java\tscript: 這類拆字
-	const flat = String(text).replace(/\s+/g, '');
-	if (/javascript:/i.test(flat)) reasons.push('javascript: 連結');
-	if (/vbscript:/i.test(flat)) reasons.push('vbscript: 連結');
-	if (/data:text\/html/i.test(flat)) reasons.push('data:text/html 連結');
+	// 🔴 先解 HTML 實體（具名＋數字）：&colon;、&NewLine;、&Tab;、&#106; 這類在瀏覽器裡都會還原。原文與解碼後都檢查。
+	const decoded = decodeEntities(String(text));
+	const seen = new Set();
+	const add = (name) => {
+		if (!seen.has(name)) {
+			seen.add(name);
+			reasons.push(name);
+		}
+	};
+	for (const t of new Set([String(text), decoded])) {
+		for (const [name, re] of HTML_RULES) if (re.test(t)) add(name);
+		// 去掉所有空白再比：擋 java\tscript: 這類拆字
+		const flat = t.replace(/\s+/g, '');
+		if (/javascript:/i.test(flat)) add('javascript: 連結');
+		if (/vbscript:/i.test(flat)) add('vbscript: 連結');
+		if (/data:text\/html/i.test(flat)) add('data:text/html 連結');
+	}
+	for (const name of htmlProblems(String(text))) add(name);
 	return { ok: reasons.length === 0, reasons };
 }
 
