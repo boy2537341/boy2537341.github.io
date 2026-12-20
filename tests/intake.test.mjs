@@ -824,3 +824,9 @@ test('main：checkout 後檔案不是一般檔案（lstat）→ 拒收「非一�
 	assert.match(out.join('\n'), /非一般檔案/);
 	assert.ok(!calls.some((c) => c.args.includes('push')));
 });
+
+test('checkMarkdown：解實體後才現形的 scheme／標籤，出現在純文字也拒收（保守）', () => {
+	for (const b of ['看 javascript&colon;alert(1)', '看 java&Tab;script&colon;x', '看 vbscript&colon;x', '看 data&colon;text/html,x', '看 &lt;script&gt;x', '看 &lt;iframe src=x&gt;']) {
+		assert.equal(checkMarkdown(FM + b + '\n').ok, false, b);
+	}
+});
