@@ -369,3 +369,22 @@ test('main：slug 命中禁字、內文乾淨 → 拒收；沒有 pr list、push
 		for (const c of calls) assert.ok(!c.args.join(' ').includes(slug), '任何指令的引數都不該帶出 slug');
 	}
 });
+
+test('main：編碼過的禁字（百分比、YAML \\u、HTML 實體、切字）也拒收且不推送', async () => {
+	const variants = [
+		'[a](https://example.com/?q=%7A%7Abannedword)\n',
+		'<br>zzbanned<!-- x -->word\n',
+		'zzbanned**word**\n',
+		'zzbanned&NewLine;word\n',
+	];
+	const yamlFm = FM.replace('title: 測試', 'title: "\\u007a\\u007abannedword"');
+	const cases = variants.map((v) => FM + v).concat([yamlFm + '內文\n']);
+	for (const md of cases) {
+		const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': md } });
+		const out = [];
+		const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+		assert.equal(code, 1, md);
+		assert.match(out.join("\n"), /禁字 \d+ 處/);
+		assert.ok(!calls.some((c) => c.args.includes('push')), md);
+	}
+});

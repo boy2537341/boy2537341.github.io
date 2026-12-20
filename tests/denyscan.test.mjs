@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findDenyLines, parseTerms, squash, loadTermsFromEnv } from '../scripts/denyscan.mjs';
+import { findDenyLines, countDenyHits, decodeEntities, parseTerms, squash, loadTermsFromEnv } from '../scripts/denyscan.mjs';
 
 const T = parseTerms('ZZBannedWord\n公司 全名\n');
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'denyscan.mjs');
@@ -57,4 +57,39 @@ test('CLI --count-terms 與 --dir（只印位置、不印字）', () => {
 	assert.ok(!/foo/i.test(r.stdout + r.stderr.replace(/a\.md:2/, '')));
 	const none = spawnSync(process.execPath, [CLI, '--dir', join(d, 'p')], { encoding: 'utf8', env: { ...process.env, BLOG_DENYLIST: '', BLOG_DENYLIST_FILE: '' } });
 	assert.equal(none.status, 2);
+});
+
+// ---------- 取稿送審：掃描前的正規化 ----------
+const Z = parseTerms('zzbannedword\n假禁詞');
+test('countDenyHits：編碼與切字的繞法都擋（原字串與正規化後都掃）', () => {
+	const cases = {
+		明文: 'zzbannedword',
+		百分比編碼: '[a](https://example.com/?q=%7A%7Abannedword)',
+		百分比編碼中文: '搜尋 ' + encodeURIComponent('假禁詞'),
+		壞百分比序列夾好序列: '100%zz %7A%7Abannedword %E0%A4%A',
+		YAML_u跳脫: 'title: "\\u007a\\u007abannedword"',
+		YAML_u跳脫中文: 'title: "\\u5047\\u7981\\u8a5e"',
+		HTML註解切字: 'zzbanned<!-- 隨便 -->word',
+		HTML標籤切字: 'zzbanned<b></b>word',
+		強調切字: 'zzbanned**word**',
+		底線強調切字: 'zzbanned__word__',
+		具名實體: 'zzbanned&NewLine;word',
+		數字實體: '&#122;&#x7a;bannedword',
+		雙重編碼實體: '&amp;#122;zbannedword',
+		U034F: 'zzbanned\u034Fword',
+		U180E: 'zzbanned\u180Eword',
+		FE0F: 'zzbanned\uFE0Fword',
+		U3164: 'zzbanned\u3164word',
+		標籤字元: 'zzbanned\u{E0041}word',
+	};
+	for (const [k, v] of Object.entries(cases)) assert.ok(countDenyHits(v, Z) >= 1, k);
+	for (const clean of ['完全乾淨的文字 %20 &amp; <b>粗體</b> **強調**', '', 'zz banned word']) assert.equal(countDenyHits(clean, Z), clean === 'zz banned word' ? 1 : 0, clean);
+});
+test('decodeEntities：ASCII 單字元的具名實體、數字實體（分號可省）、不認得的原樣保留', () => {
+	assert.equal(decodeEntities('java&Tab;script&colon;'), 'java\tscript:');
+	assert.equal(decodeEntities('&#106;&#x61;vascript&colon;'), 'javascript:');
+	assert.equal(decodeEntities('&#106avascript'), 'javascript');
+	assert.equal(decodeEntities('&lt&gt&amp;lt;'), '<><');
+	assert.equal(decodeEntities('&notanentity; &copy;'), '&notanentity; &copy;');
+	assert.equal(decodeEntities('&#xD800; &#9999999;'), '\ufffd \ufffd');
 });

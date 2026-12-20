@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findDenyLines, parseTerms } from './denyscan.mjs';
+import { countDenyHits, parseTerms } from './denyscan.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // 拆成兩段拼：整串寫出來會被 check-sensitive 的「私人信箱」規則誤判
@@ -341,7 +341,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 
 		// 🔴 代號本身也要過禁字掃描，而且要在任何會帶出 slug 的動作（gh pr list、分支名、PR 內文）之前：
 		// slug 會出現在分支名、PR 內文標記、Actions 日誌與網站網址。連字號去掉再掃一次（zz-banned-word 也算）。
-		if (findDenyLines(slug, terms).length || findDenyLines(slug.replace(/-/g, ''), terms).length) throw new Reject('代號命中禁字');
+		if (countDenyHits(slug, terms) || countDenyHits(slug.replace(/-/g, ''), terms)) throw new Reject('代號命中禁字');
 
 		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body'], { cwd: siteDir, env: base }) || '[]'));
 		const d = decide({ slug, sha }, prs);
@@ -412,7 +412,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 
 			// 🔴 推送前掃描：禁字（含檔名）＋ check-sensitive（含圖片 EXIF）
 			const hay = [...outNames, readFileSync(join(dest, 'index.md'), 'utf8')].join('\n');
-			const hits = findDenyLines(hay, terms).length;
+			const hits = countDenyHits(hay, terms);
 			if (hits) throw new Reject(`禁字 ${hits} 處`);
 			try {
 				run('node', [join(pkgDir, 'scripts', 'check-sensitive.mjs'), '--dir', destRel], { cwd: siteDir, env: scanEnv });
