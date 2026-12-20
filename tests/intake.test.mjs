@@ -352,3 +352,20 @@ test('main：開 PR 後 reviewDecision 不是 REVIEW_REQUIRED → 不呼叫 gh p
 	assert.equal(code, 1);
 	assert.ok(!calls.some((c) => c.args[1] === 'merge'));
 });
+
+// ---------- 🔴 代號禁字（必修 B）----------
+
+test('main：slug 命中禁字、內文乾淨 → 拒收；沒有 pr list、push、pr create；日誌不含 slug', async () => {
+	for (const slug of ['zzbannedword-notes', 'zz-banned-word-notes', 'my-zzbannedword']) {
+		const { run, calls } = fakeRun({ slug, files: { 'index.md': FM + '乾淨的內文\n' } });
+		const out = [];
+		const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+		assert.equal(code, 1, slug);
+		const text = out.join('\n');
+		assert.match(text, new RegExp(`拒收 ${slugTag(slug)}：代號命中禁字`));
+		assert.ok(!text.includes(slug) && !text.includes('zz'), '日誌洩出 slug');
+		const lines = calls.map(cmdLine);
+		assert.ok(!lines.some((l) => /^gh pr (list|create|edit|merge)/.test(l) || / push /.test(l) || /^git (init|fetch .*depth)/.test(l)), slug);
+		for (const c of calls) assert.ok(!c.args.join(' ').includes(slug), '任何指令的引數都不該帶出 slug');
+	}
+});

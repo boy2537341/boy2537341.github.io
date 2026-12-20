@@ -339,6 +339,10 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		const destRel = `src/content/blog/${slug}`;
 		const dest = join(siteDir, 'src', 'content', 'blog', slug);
 
+		// 🔴 代號本身也要過禁字掃描，而且要在任何會帶出 slug 的動作（gh pr list、分支名、PR 內文）之前：
+		// slug 會出現在分支名、PR 內文標記、Actions 日誌與網站網址。連字號去掉再掃一次（zz-banned-word 也算）。
+		if (findDenyLines(slug, terms).length || findDenyLines(slug.replace(/-/g, ''), terms).length) throw new Reject('代號命中禁字');
+
 		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body'], { cwd: siteDir, env: base }) || '[]'));
 		const d = decide({ slug, sha }, prs);
 		if (d.action === 'skip') {
