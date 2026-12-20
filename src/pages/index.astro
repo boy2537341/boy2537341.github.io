@@ -2,7 +2,7 @@
 import ConclusionMark from '../components/ConclusionMark.astro';
 import FormattedDate from '../components/FormattedDate.astro';
 import SeriesMap from '../components/SeriesMap.astro';
-import { LINKEDIN_URL, SITE_DESCRIPTION, SITE_TITLE } from '../consts';
+import { CLAUDE_PROFILE_URL, LINKEDIN_URL, SITE_DESCRIPTION, SITE_TITLE } from '../consts';
 import Page from '../layouts/Page.astro';
 import { getPublishedPosts } from '../lib/posts';
 
@@ -15,6 +15,7 @@ const latest = (await getPublishedPosts()).slice(0, 5);
 	<p class="links">
 		<a href="/about/">關於我</a>
 		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
+		<a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude</a>
 	</p>
 
 	<h2>最新文章</h2>
