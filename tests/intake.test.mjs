@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, urlProblem, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -387,4 +387,89 @@ test('main：編碼過的禁字（百分比、YAML \\u、HTML 實體、切字）
 		assert.match(out.join("\n"), /禁字 \d+ 處/);
 		assert.ok(!calls.some((c) => c.args.includes('push')), md);
 	}
+});
+
+// ---------- 該修 1：HTML 實體與白名單 ----------
+
+test('checkMarkdown：實體編碼的 scheme、不在白名單的標籤、外部資源全部拒收', () => {
+	const bad = [
+		'[點我](javascript&colon;alert(1))',
+		'[點我](java&Tab;script:alert(1))',
+		'[點我](java&NewLine;script:alert(1))',
+		'[點我](&#x6A;avascript:alert(1))',
+		'[點我](JaVaScRiPt&colon;alert(1))',
+		'[點我](ｊａｖａｓｃｒｉｐｔ：alert(1))',
+		'[點我](data:text/html;base64,AAAA)',
+		'[點我](file:///etc/passwd)',
+		'[點我](ftp://example.com/x)',
+		'[點我](//evil.example/x)',
+		'[點我](/\\evil.example/x)',
+		'[ref]: javascript&colon;alert(1)',
+		'<javascript&colon;alert(1)>',
+		'<a href="javascript&colon;alert(1)">點我</a>',
+		'<a href="https://example.com">點我</a>',
+		'<meta http-equiv="refresh" content="0;url=https://example.org/">',
+		'<base href="https://example.org/">',
+		'<link rel="stylesheet" href="https://example.org/x.css">',
+		'<svg><animate attributeName="href" values="x"/></svg>',
+		'<math><mi>x</mi></math>',
+		'<div>x</div>',
+		'<span>x</span>',
+		'<img src="https://example.org/x.png">',
+		'<img src="//example.org/x.png">',
+		'<img src="data:image/svg+xml;base64,AAAA">',
+		'<img src="x.png" onerror="alert(1)">',
+		'<img src="x.png" style="width:1px">',
+		'<img/onload=x>',
+		'<br style="x">',
+		'<details onclick="x"><summary>a</summary>b</details>',
+		'<br',
+		'![x](https://example.org/x.png)',
+		'![x](javascript&colon;alert(1))',
+		'![x][ref]\n\n[ref]: x.png',
+		'<!DOCTYPE html>',
+		'<?xml version="1.0"?>',
+		'<SVG/onload=alert(1)>',
+		'<img src=x.png onerror=alert(1)>',
+	];
+	for (const b of bad) assert.equal(checkMarkdown(FM + b + '\n').ok, false, b);
+	const r = checkMarkdown(FM + '<meta http-equiv="refresh" content="0;url=https://zz-secret.example/">\n');
+	assert.ok(!r.reasons.join('|').includes('zz-secret'));
+});
+test('checkMarkdown：白名單內的排版標籤、一般連結、相對圖片、錨點通過', () => {
+	const good = [
+		'第一行<br>第二行<br/>第三行',
+		'<details><summary>展開</summary>\n\n內容\n\n</details>',
+		'<details open><summary>展開</summary>x</details>',
+		'按 <kbd>Ctrl</kbd>+<kbd>C</kbd>，H<sub>2</sub>O，x<sup>2</sup>',
+		'<img src="./a.png" alt="圖" width="100">',
+		'<img src="a.png">',
+		'![圖](./a.png)',
+		'![圖](a.png "標題")',
+		'[連結](https://example.com/a?b=1&c=2)',
+		'[連結](http://example.com)',
+		'[信](mailto:someone@example.com)',
+		'[錨點](#section)',
+		'[站內](/blog/other-post/)',
+		'[相對](../other/)',
+		'<https://example.com/x>',
+		'[ref]: https://example.com/x',
+		'a < b 而且 c > d，1 <2',
+		'<!-- 註解 -->',
+		'&amp; &lt;b&gt; &copy;',
+	];
+	for (const g of good) {
+		const r = checkMarkdown(FM + g + '\n');
+		assert.equal(r.ok, true, g + ' → ' + r.reasons.join(','));
+	}
+});
+test('urlProblem：scheme 判斷在解實體、去空白與控制字元、NFKC 之後', () => {
+	assert.equal(urlProblem('java\tscript:x'), true);
+	assert.equal(urlProblem(' \u0001javascript:x'), true);
+	assert.equal(urlProblem('&#106;avascript:x'), true);
+	assert.equal(urlProblem('https://example.com'), false);
+	assert.equal(urlProblem('https://example.com', { image: true }), true);
+	assert.equal(urlProblem('./a.png', { image: true }), false);
+	assert.equal(urlProblem('/a.png', { image: true }), false);
+	assert.equal(urlProblem('%6Aavascript:x'), false, '百分比編碼的 scheme 瀏覽器不會當 scheme（當相對路徑）');
 });
