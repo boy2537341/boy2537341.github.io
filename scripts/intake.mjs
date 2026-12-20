@@ -500,8 +500,11 @@ export function defaultRun(cmd, args, opts = {}) {
 	});
 }
 
-async function defaultMeta() {
-	const res = await fetch('https://api.github.com/meta', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'blog-intake' } });
+// 帶 App 權杖取（額度算在權杖上；匿名請求與別人共用 runner 出口 IP 的每小時 60 次額度，容易被限流）。同一個官方來源。
+async function defaultMeta({ token } = {}) {
+	const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'blog-intake' };
+	if (token) headers.Authorization = `Bearer ${token}`;
+	const res = await fetch('https://api.github.com/meta', { headers });
 	if (!res.ok) throw new Error('meta');
 	return res.json();
 }
@@ -511,7 +514,7 @@ const MAX_PRS_PER_RUN = 3; // 每輪最多開／更新幾條 PR（PR 是公開�
 const MAX_REFS_PER_RUN = 50; // 每輪最多處理幾條 review 分支（防逾時）。拒收不佔 PR 名額、不另設上限：拒收不推送、成本低
 const REQUIRED = ['DRAFTS_DEPLOY_KEY', 'GH_TOKEN', 'BLOG_DENYLIST', 'APP_SLUG', 'APP_USER_ID'];
 
-export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
+export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, retryDelayMs = 1500, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
 	const missing = REQUIRED.filter((k) => !env[k] || !String(env[k]).trim());
 	if (missing.length) {
 		log(`缺環境變數：${missing.join('、')}`);
@@ -565,17 +568,39 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 
 	try {
 		// 私鑰與 known_hosts（主機金鑰取自 GitHub 官方 meta，不用 ssh-keyscan）
-		let meta;
+		// 四段各自一條失敗訊息（不含祕密、不含文章代號）。取主機金鑰失敗只重試一次，兩次都失敗＝exit 1，不退回不驗主機金鑰。
+		let keys;
 		try {
-			meta = await fetchMeta();
-			const keys = (meta.ssh_keys || []).filter((k) => /^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$/.test(k));
+			let meta;
+			try {
+				meta = await fetchMeta({ token: env.GH_TOKEN });
+			} catch {
+				await new Promise((r) => setTimeout(r, retryDelayMs));
+				meta = await fetchMeta({ token: env.GH_TOKEN });
+			}
+			keys = (meta.ssh_keys || []).filter((k) => /^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$/.test(k));
 			if (!keys.length) throw new Error('no-keys');
+		} catch {
+			log('步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）');
+			return 1;
+		}
+		try {
 			writeFileSync(knownHosts, keys.map((k) => `github.com ${k}`).join('\n') + '\n');
 			writeFileSync(keyFile, env.DRAFTS_DEPLOY_KEY.replace(/\r\n/g, '\n').replace(/\s*$/, '\n'), { mode: 0o600 });
+		} catch {
+			log('步驟失敗：初始化・寫金鑰檔與 known_hosts');
+			return 1;
+		}
+		try {
 			run('gh', ['auth', 'setup-git', '--hostname', 'github.com'], { cwd: siteDir, env: base });
+		} catch {
+			log('步驟失敗：初始化・gh 登入（setup-git）');
+			return 1;
+		}
+		try {
 			run('git', ['fetch', '-q', 'origin', 'main'], { cwd: siteDir, env: base });
 		} catch {
-			log('步驟失敗：初始化（金鑰、known_hosts、gh 登入或 fetch main）');
+			log('步驟失敗：初始化・fetch main');
 			return 1;
 		}
 
