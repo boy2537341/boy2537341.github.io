@@ -127,6 +127,7 @@ export function checkFiles(entries) {
 	return { ok: reasons.size === 0, reasons: [...reasons] };
 }
 
+const NUMERIC_ENTITY = /&#x?[0-9a-f]+;?/i;
 const HTML_RULES = [
 	['script 標籤', /<\s*script/i],
 	['iframe 標籤', /<\s*iframe/i],
@@ -135,7 +136,6 @@ const HTML_RULES = [
 	['style 標籤', /<\s*style/i],
 	['form 標籤', /<\s*form/i],
 	['事件屬性', /[\s"'/]on[a-z]+\s*=/i],
-	['數字字元實體', /&#x?[0-9a-f]+;?/i],
 ];
 
 // 原始 HTML 標籤白名單。統計（2026-12-20）：網站 repo 與草稿 repo 現有文章沒有任何原始 HTML 標籤，也沒有圖片連結，
@@ -159,10 +159,9 @@ export function urlProblem(raw, { image = false } = {}) {
 	return false;
 }
 
-/** 原始 HTML 與網址檢查；回傳規則名陣列（只有規則名，不含命中的字）。 */
-function htmlProblems(text) {
+/** 原始 HTML 標籤與屬性檢查（只丟給 AST 的 html 節點）；回傳規則名集合（只有規則名，不含命中的字）。 */
+function htmlTagProblems(text) {
 	const out = new Set();
-	// 1) 標籤白名單（結構以原文為準：實體在標籤名與屬性界線上不會被瀏覽器解開）
 	for (const m of text.matchAll(/<(?!\s)(\/?)([^\s/>]*)/g)) {
 		const i = m.index;
 		const name = m[2];
@@ -172,7 +171,10 @@ function htmlProblems(text) {
 			out.add('HTML 宣告或處理指令');
 			continue;
 		}
-		if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(name)) continue; // 自動連結 <https://…>，網址另行檢查
+		if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(name)) {
+			if (urlProblem(name + text.slice(i + 1 + m[1].length + name.length).split(/[\s>]/)[0])) out.add('連結網址不合規');
+			continue; // 自動連結 <https://…>
+		}
 		if (!/^[a-zA-Z]/.test(name)) continue; // < 後面不是字母：不是標籤
 		TAG_AT.lastIndex = i;
 		const t = TAG_AT.exec(text);
@@ -196,17 +198,64 @@ function htmlProblems(text) {
 			else if (an === 'src' && urlProblem(am[2] ?? am[3] ?? am[4] ?? '', { image: true })) out.add('圖片網址不合規');
 		}
 	}
-	// 2) Markdown 連結與圖片的網址
-	const dest = '(<[^>]*>|[^\\s)]*)';
-	for (const m of text.matchAll(new RegExp('\\]\\(\\s*' + dest, 'g'))) if (urlProblem(m[1])) out.add('連結網址不合規');
-	for (const m of text.matchAll(new RegExp('!\\[[^\\]]*\\]\\(\\s*' + dest, 'g'))) if (urlProblem(m[1], { image: true })) out.add('圖片網址不合規');
-	for (const m of text.matchAll(new RegExp('^[ \\t]{0,3}\\[[^\\]]+\\]:[ \\t]*' + dest, 'gm'))) if (urlProblem(m[1])) out.add('連結網址不合規');
-	for (const m of text.matchAll(/<([a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*)>/g)) if (urlProblem(m[1])) out.add('連結網址不合規');
-	if (/!\[[^\]]*\]\s*\[/.test(text)) out.add('參照式圖片不收');
 	return out;
 }
 
-/** 內容檢查：frontmatter 欄位與原始 HTML 規則。reasons 只寫規則名，不寫命中的字。 */
+// 解析器：網站實際渲染 .md 用的就是 satteri（@astrojs/markdown-satteri，astro.config 沒有 remark／rehype 外掛，
+// 內容集合只載 *.md／*.mdx，取稿只收 index.md＝走 Markdown 處理器、不是 MDX）。選項照 Astro 預設 gfm（frontmatter 預設開）；smartPunctuation 刻意關（Astro 開，但它只改文字節點的引號，不改結構；關掉才看得到原始引號，事件屬性規則才比得到）。
+// 🔴 載不到或解析丟例外 → 拒收（fail-closed），不退回正規式。
+const MDAST_FEATURES = { gfm: true, smartPunctuation: false };
+let parseMdast = null;
+function getParser() {
+	if (!parseMdast) parseMdast = createRequire(import.meta.url)('satteri').markdownToMdast;
+	return parseMdast;
+}
+/** 測試用：注入解析器（設 null 回到預設）。 */
+export function _setMdastParserForTest(fn) {
+	parseMdast = fn;
+}
+
+/**
+ * 用 AST 檢查：html 節點套標籤白名單與屬性規則；link／image／definition 的 url 判 scheme；
+ * text 與其他節點的字面值只套舊的字串規則（script／javascript: 之類）；code、inlineCode、yaml 節點不套 HTML 規則。
+ * 以 AST 為準＝跟渲染器一致（同一套解析器），不會有「我以為在程式碼區塊、渲染器卻當 HTML」的差異。
+ */
+function astProblems(text) {
+	const out = new Set();
+	const root = getParser()(String(text), { features: MDAST_FEATURES });
+	if (!root || root.type !== 'root' || !Array.isArray(root.children)) throw new Error('mdast');
+	const strings = (v, { html = false } = {}) => {
+		for (const t of new Set([v, decodeEntities(v)])) {
+			for (const [name, re] of HTML_RULES) if (re.test(t)) out.add(name);
+			const flat = t.replace(/\s+/g, '');
+			if (/javascript:/i.test(flat)) out.add('javascript: 連結');
+			if (/vbscript:/i.test(flat)) out.add('vbscript: 連結');
+			if (/data:text\/html/i.test(flat)) out.add('data:text/html 連結');
+		}
+		if (html) {
+			if (NUMERIC_ENTITY.test(v)) out.add('數字字元實體');
+			for (const r of htmlTagProblems(v)) out.add(r);
+		}
+	};
+	const walk = (node) => {
+		if (!node || typeof node !== 'object') return;
+		const t = node.type;
+		if (t === 'code' || t === 'inlineCode' || t === 'yaml' || t === 'toml') return;
+		if (t === 'html') strings(String(node.value ?? ''), { html: true });
+		else if (t === 'imageReference') out.add('參照式圖片不收');
+		else {
+			if (typeof node.value === 'string') strings(node.value);
+			if (typeof node.alt === 'string') strings(node.alt);
+			if (typeof node.title === 'string') strings(node.title);
+			if (typeof node.url === 'string' && urlProblem(node.url, { image: t === 'image' })) out.add(t === 'image' ? '圖片網址不合規' : '連結網址不合規');
+		}
+		if (Array.isArray(node.children)) for (const c of node.children) walk(c);
+	};
+	walk(root);
+	return out;
+}
+
+/** 內容檢查：frontmatter 欄位與 AST 為準的 HTML／網址規則。reasons 只寫規則名，不寫命中的字。 */
 export function checkMarkdown(text) {
 	const reasons = [];
 	const fm = String(text).match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -216,24 +265,13 @@ export function checkMarkdown(text) {
 			if (!new RegExp(`^${key}:\\s*\\S`, 'm').test(fm[1])) reasons.push(`欄位缺 ${key}`);
 		}
 	}
-	// 🔴 先解 HTML 實體（具名＋數字）：&colon;、&NewLine;、&Tab;、&#106; 這類在瀏覽器裡都會還原。原文與解碼後都檢查。
-	const decoded = decodeEntities(String(text));
-	const seen = new Set();
-	const add = (name) => {
-		if (!seen.has(name)) {
-			seen.add(name);
-			reasons.push(name);
-		}
-	};
-	for (const t of new Set([String(text), decoded])) {
-		for (const [name, re] of HTML_RULES) if (re.test(t)) add(name);
-		// 去掉所有空白再比：擋 java\tscript: 這類拆字
-		const flat = t.replace(/\s+/g, '');
-		if (/javascript:/i.test(flat)) add('javascript: 連結');
-		if (/vbscript:/i.test(flat)) add('vbscript: 連結');
-		if (/data:text\/html/i.test(flat)) add('data:text/html 連結');
+	let found;
+	try {
+		found = astProblems(text);
+	} catch {
+		found = new Set(['Markdown 無法解析']);
 	}
-	for (const name of htmlProblems(String(text))) add(name);
+	for (const name of found) reasons.push(name);
 	return { ok: reasons.length === 0, reasons };
 }
 

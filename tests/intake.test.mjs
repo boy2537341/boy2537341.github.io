@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -456,7 +456,6 @@ test('checkMarkdown：實體編碼的 scheme、不在白名單的標籤、外部
 		'<img/onload=x>',
 		'<br style="x">',
 		'<details onclick="x"><summary>a</summary>b</details>',
-		'<br',
 		'![x](https://example.org/x.png)',
 		'![x](javascript&colon;alert(1))',
 		'![x][ref]\n\n[ref]: x.png',
@@ -829,4 +828,66 @@ test('checkMarkdown：解實體後才現形的 scheme／標籤，出現在純文
 	for (const b of ['看 javascript&colon;alert(1)', '看 java&Tab;script&colon;x', '看 vbscript&colon;x', '看 data&colon;text/html,x', '看 &lt;script&gt;x', '看 &lt;iframe src=x&gt;']) {
 		assert.equal(checkMarkdown(FM + b + '\n').ok, false, b);
 	}
+});
+
+// ---------- 以 AST 為準：程式碼區塊不套 HTML 規則（html 節點照擋）----------
+
+const DANGER = '<div onclick="x">a</div><script>alert(1)</script><meta http-equiv="refresh" content="0">';
+test('checkMarkdown（AST）：同一段危險標籤——在 html 節點被擋、在 code／inlineCode 節點放行', () => {
+	const cases = {
+		圍欄: ['```\n' + DANGER + '\n```\n', DANGER + '\n'],
+		帶語言的圍欄: ['```html\n' + DANGER + '\n```\n', '<div>\n' + DANGER + '\n'],
+		波浪圍欄: ['~~~\n' + DANGER + '\n~~~\n', DANGER + '\n'],
+		未關閉的圍欄: ['```\n' + DANGER + '\n', DANGER + '\n'],
+		縮排程式碼: ['前文\n\n    ' + DANGER + '\n', '前文\n\n' + DANGER + '\n'],
+		圍欄內含圍欄符號: ['````\n```\n' + DANGER + '\n```\n````\n', '```\n```\n' + DANGER + '\n'],
+		行內程式碼: ['文字 `' + DANGER + '` 結束\n', '文字 ' + DANGER + ' 結束\n'],
+		行內程式碼含反引號: ['文字 `` a`' + DANGER + ' `` 結束\n', '文字 ``` ' + DANGER + '\n'],
+		註解包住圍欄起始符: ['<!-- ``` -->\n\n```\n' + DANGER + '\n```\n', '<!-- ``` -->\n\n' + DANGER + '\n'],
+		引用內圍欄: ['> ```\n> ' + DANGER + '\n> ```\n', '> ' + DANGER + '\n'],
+		清單內圍欄: ['- 項目\n\n  ```\n  ' + DANGER + '\n  ```\n', '- 項目\n\n  ' + DANGER + '\n'],
+		清單縮排程式碼: ['- 項目\n\n      ' + DANGER + '\n', '- ' + DANGER + '\n'],
+	};
+	for (const [name, [inCode, inHtml]] of Object.entries(cases)) {
+		const ok = checkMarkdown(FM + inCode);
+		assert.equal(ok.ok, true, `${name}（code 內應放行）：${ok.reasons.join(',')}`);
+		assert.equal(checkMarkdown(FM + inHtml).ok, false, `${name}（html 應被擋）`);
+	}
+	// 泛型與範例標籤
+	assert.equal(checkMarkdown(FM + '```java\nList<String> xs = new ArrayList<>();\n```\n行內 `Map<K, V>`\n').ok, true);
+});
+test('checkMarkdown（AST）：程式碼區塊旁邊的真危險仍擋；連結網址規則仍套用在 link／image／definition', () => {
+	assert.equal(checkMarkdown(FM + '```\n<div>\n```\n\n<div>真的</div>\n').ok, false);
+	assert.equal(checkMarkdown(FM + '```\nx\n```\n\n[a](javascript&colon;alert(1))\n').ok, false);
+	assert.equal(checkMarkdown(FM + '```\nx\n```\n\n![a](https://example.org/x.png)\n').ok, false);
+	assert.equal(checkMarkdown(FM + '[r]: javascript:x\n\n[a][r]\n').ok, false);
+	assert.equal(checkMarkdown(FM + '看 `x` 與 <br> 與 <img src="./a.png">\n').ok, true);
+});
+test('checkMarkdown（AST）：解析器載不到或丟例外＝拒收（fail-closed），不退回正規式放行', () => {
+	try {
+		_setMdastParserForTest(() => {
+			throw new Error('boom');
+		});
+		const r = checkMarkdown(FM + '乾淨內文\n');
+		assert.equal(r.ok, false);
+		assert.ok(r.reasons.includes('Markdown 無法解析'));
+		_setMdastParserForTest(() => ({ type: 'not-root' }));
+		assert.equal(checkMarkdown(FM + '乾淨內文\n').ok, false);
+		_setMdastParserForTest(() => null);
+		assert.equal(checkMarkdown(FM + '乾淨內文\n').ok, false);
+	} finally {
+		_setMdastParserForTest(null);
+	}
+	assert.equal(checkMarkdown(FM + '乾淨內文\n').ok, true);
+});
+test('main：程式碼區塊裡的禁字照樣掃（原字串與正規化後）；程式碼區塊裡的標籤不再誤擋', async () => {
+	for (const body of ['```\nzzbannedword\n```\n', '`zzbanned**word**`\n', '```\n%7A%7Abannedword\n```\n', '    zzbannedword\n']) {
+		const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '前文\n\n' + body } });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1, body);
+		assert.match(out.join('\n'), /禁字 \d+ 處/);
+		assert.ok(!calls.some((c) => c.args.includes('push')));
+	}
+	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '```html\n<div>a</div>\n```\n' } });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
 });
