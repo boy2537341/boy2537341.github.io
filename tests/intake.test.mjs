@@ -1146,3 +1146,52 @@ test('PR 名額（3 條）以推送成功算起：之後補開 auto-merge 失敗
 	assert.equal(calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'create').length, 3);
 	assert.ok(out.includes('還有 2 條待處理，留到下一輪'));
 });
+
+// ---------- 第 2 輪 6：補第二輪存活突變的測試（K1 K2 K3 K4 K6 K8 K13）----------
+
+test('K3／K4：HTML 區塊裡無引號／單引號的外站 src、屬性間沒空白的 srcset／style 都拒收；正常 img 放行', () => {
+	const bad = [
+		'<details>\n<img src=https://e.example/x.png>\n</details>',
+		"<details>\n<img src='https://e.example/x.png'>\n</details>",
+		'<details>\n<img src="https://e.example/x.png">\n</details>',
+		'<details>\n<img src="a.png" alt="x"srcset="https://e.example/x.png">\n</details>',
+		'<details>\n<img src="a.png" alt="x"style="position:fixed;inset:0;width:100vw">\n</details>',
+		'<details>\n<img src="a.png" style="position:fixed">\n</details>',
+		'<details>\n<img src=//e.example/x.png>\n</details>',
+		'<details>\n<img src=data:image/svg+xml;base64,AAAA>\n</details>',
+	];
+	for (const b of bad) assert.equal(checkMarkdown(FM + b + '\n').ok, false, b);
+	const r = checkMarkdown(FM + '<details>\n<img src="a.png" alt="x">\n<img src=b.png alt=y>\n</details>\n');
+	assert.equal(r.ok, true, r.reasons.join(','));
+	assert.ok(checkMarkdown(FM + '<details>\n<img src="a.png" alt="x"style="x">\n</details>\n').reasons.includes('HTML 標籤格式不合規'));
+	assert.ok(checkMarkdown(FM + '<details>\n<img src=https://e.example/x.png>\n</details>\n').reasons.includes('圖片網址不合規'));
+	// 單獨一行的 <img src=…> 被解析器當成純文字（渲染成跳脫後的字），不是標籤
+	assert.equal(checkMarkdown(FM + '<img src=https://e.example/x.png>\n').ok, true);
+});
+test('K1／K2：連結與圖片的 title、alt 也套字串規則', () => {
+	for (const b of ['[a](b.md "<script>x</script>")', '[a](b.md "javascript:alert(1)")', '![javascript:alert(1)](a.png)', '![<iframe src=x>](a.png)', '![a](a.png "<script>")']) {
+		assert.equal(checkMarkdown(FM + b + '\n').ok, false, b);
+	}
+});
+test('K13：html 節點裡的數字實體拒收；散文裡的數字實體放行', () => {
+	assert.ok(checkMarkdown(FM + '<details open>&#65;</details>\n').reasons.includes('數字字元實體'));
+	assert.equal(checkMarkdown(FM + '版權 &#169; 2026\n').ok, true);
+});
+test('K8：rules 裡有一條參數壞掉的 pull_request 規則 → 整體不通過（不是略過）', () => {
+	const ok = (v) => checkReviewRules(JSON.stringify(v)).ok;
+	assert.equal(ok([...GOOD_RULES, { type: 'pull_request', parameters: null }]), false);
+	assert.equal(ok([...GOOD_RULES, { type: 'pull_request' }]), false);
+	assert.equal(ok([...GOOD_RULES, { type: 'pull_request', parameters: 'x' }]), false);
+	assert.equal(ok([...GOOD_RULES, null]), true, '不是物件的元素直接忽略');
+});
+test('K6：ls-remote 回來的 ref 名不是要推的那條 → 不推', () => {
+	const calls = [];
+	const run = (cmd, args) => {
+		calls.push(`${cmd} ${args.join(' ')}`);
+		if (args[0] === 'ls-remote') return `${'f'.repeat(40)}\trefs/heads/publish/other\n`;
+		return '';
+	};
+	assert.throws(() => pushWithLease(run, { cwd: '.', env: {}, branch: 'publish/x' }));
+	assert.ok(!calls.some((c) => / push /.test(` ${c} `)));
+	assert.throws(() => pushWithLease((cmd, args) => (args[0] === 'ls-remote' ? 'garbage line here\n' : ''), { cwd: '.', env: {}, branch: 'publish/x' }));
+});
