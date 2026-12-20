@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -169,6 +169,19 @@ const KEY = ['-----BEGIN OPENSSH', 'PRIVATE KEY-----'].join(' ') + '\nFAKEKEYBOD
 const BASE_ENV = { DRAFTS_DEPLOY_KEY: KEY, GH_TOKEN: TOKEN, BLOG_DENYLIST: 'zzbannedword', APP_SLUG: 'fake-app', APP_USER_ID: '12345', PATH: process.env.PATH };
 const META = async () => ({ ssh_keys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE'] });
 
+/** 把 gh pr list 風格的假 PR 轉成 REST pulls 的形狀 */
+function toRest(p) {
+	const login = p.author ? (String(p.author.login).startsWith('app/') ? String(p.author.login).slice(4) + '[bot]' : p.author.login) : undefined;
+	return {
+		number: p.number,
+		state: p.state === 'OPEN' ? 'open' : 'closed',
+		merged_at: p.state === 'MERGED' ? '2026-12-20T00:00:00Z' : null,
+		body: p.body,
+		user: p.author === null ? null : { login },
+		head: { ref: p.headRefName, repo: { full_name: p.isCrossRepository === false ? 'o/r' : 'fork/r' } },
+		base: { ref: p.baseRefName, repo: { full_name: 'o/r' } },
+	};
+}
 /** 組一個假 run：remoteFiles 是 posts/<slug>/ 底下的 {檔名: 內容}；prs 是 gh pr list 的回傳 */
 const GOOD_RULES = [
 	{ type: 'deletion', ruleset_id: 1 },
@@ -183,12 +196,16 @@ function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteB
 		if (onCall) onCall({ cmd, args, cwd: opts.cwd });
 		if (failOn && failOn.test(line)) throw new Error(`boom ${slug}`);
 		if (cmd === 'gh' && args[0] === 'api' && /\/rulesets\/\d+$/.test(args[1])) return rulesetRaw ?? JSON.stringify({ id: 1, current_user_can_bypass: bypass });
+		if (cmd === 'gh' && args[0] === 'api' && /\/pulls\?/.test(args[1])) {
+			const head = (args[1].match(/[?&]head=([^&]+)/) || [])[1] || '';
+			const list = typeof prs === 'function' ? prs(head.replace(/^[^:]*:publish\//, '')) : (prs ?? []);
+			return JSON.stringify(list.filter(Boolean).map(toRest));
+		}
 		if (cmd === 'gh' && args[0] === 'api') return rulesRaw ?? JSON.stringify(rules);
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision, autoMergeRequest: autoMerge });
 		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') return remoteBranch ? `${remoteBranch}\t${args[2]}\n` : '';
 		if (cmd === 'git' && args[0] === 'rev-list') return typeof behind === 'string' ? behind : `${behind}\n`;
 		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n`).join('');
-		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return JSON.stringify(typeof prs === 'function' ? prs(args[args.indexOf('--head') + 1].replace(/^publish\//, '')) : (prs ?? []));
 		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(files).map((n) => `100644 blob ${'c'.repeat(40)}\t${args[args.length - 1]}${n}\0`).join('');
 		if (cmd === 'git' && args[0] === 'checkout' && args.includes('FETCH_HEAD')) {
 			const d = join(opts.cwd, args[args.length - 1]);
@@ -360,7 +377,7 @@ test('main：審查規則四項各缺一、端點失敗、回傳看不懂 → �
 		assert.match(out[0], /^審查規則未就緒/);
 		assert.ok(!out.join('\n').includes(slug));
 		const lines = calls.map(cmdLine);
-		for (const banned of [/ push /, /^gh pr (create|edit|merge)/, /ls-remote/, /^git fetch/, /^gh auth/]) assert.ok(!lines.some((l) => banned.test(l)), JSON.stringify(c) + ' ' + banned);
+		for (const banned of [/ push /, /^gh pr (create|edit|merge)/, /^gh api .*\/pulls/, /ls-remote/, /^git fetch/, /^gh auth/]) assert.ok(!lines.some((l) => banned.test(l)), JSON.stringify(c) + ' ' + banned);
 	}
 });
 
@@ -399,7 +416,7 @@ test('main：slug 命中禁字、內文乾淨 → 拒收；沒有 pr list、push
 		assert.match(text, new RegExp(`拒收 ${slugTag(slug, BASE_ENV.BLOG_DENYLIST)}：代號命中禁字`));
 		assert.ok(!text.includes(slug) && !text.includes('zz'), '日誌洩出 slug');
 		const lines = calls.map(cmdLine);
-		assert.ok(!lines.some((l) => /^gh pr (list|create|edit|merge)/.test(l) || / push /.test(l) || /^git (init|fetch .*depth)/.test(l)), slug);
+		assert.ok(!lines.some((l) => /^gh pr (list|create|edit|merge)/.test(l) || /^gh api .*\/pulls/.test(l) || / push /.test(l) || /^git (init|fetch .*depth)/.test(l)), slug);
 		for (const c of calls) assert.ok(!c.args.join(' ').includes(slug), '任何指令的引數都不該帶出 slug');
 	}
 });
@@ -1013,7 +1030,7 @@ test('main：禁字有 _／.／附加符號的變形時，對應代號仍拒收�
 		assert.equal(code, 1, list);
 		assert.match(out.join('\n'), /代號命中禁字/);
 		assert.ok(!out.join('\n').includes(slug));
-		assert.ok(!calls.some((c) => /^gh pr|push/.test(cmdLine(c))), list);
+		assert.ok(!calls.some((c) => /^gh pr|^gh api .*\/pulls|push/.test(cmdLine(c))), list);
 	}
 });
 
@@ -1038,7 +1055,7 @@ test('main：App 能繞過 ruleset（always／pull_requests_only／exempt）、�
 		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1, JSON.stringify(c));
 		assert.equal(out.length, 1);
 		assert.match(out[0], /^審查規則未就緒/);
-		assert.ok(!calls.some((x) => / push /.test(cmdLine(x)) || /^gh pr/.test(cmdLine(x)) || /ls-remote/.test(cmdLine(x))), JSON.stringify(c));
+		assert.ok(!calls.some((x) => / push /.test(cmdLine(x)) || /^gh pr|^gh api .*\/pulls/.test(cmdLine(x)) || /ls-remote/.test(cmdLine(x))), JSON.stringify(c));
 	}
 });
 test('main：bypass 檢查對每個 pull_request 規則的 ruleset 都查（組織層＋repo 層兩個 id 都要 never）', async () => {
@@ -1056,4 +1073,34 @@ test('main：bypass 檢查對每個 pull_request 規則的 ruleset 都查（組�
 	const run2 = (cmd, args, opts) => (cmd === 'gh' && /\/rulesets\/\d+$/.test(args[1] || '') && ++n === 2 ? JSON.stringify({ current_user_can_bypass: 'always' }) : f2.run(cmd, args, opts));
 	assert.equal(await main({ run: run2, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
 	assert.ok(!f2.calls.some((c) => c.args[0] === 'push'));
+});
+
+// ---------- 第 2 輪 4：用 REST pulls（head 帶 owner），不受 30 筆預設限制 ----------
+
+test('查既有 PR 走 REST pulls?head=<owner>:publish/<slug>&per_page=100，不用 gh pr list', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM } });
+	await main({ run, env: { ...BASE_ENV, GITHUB_REPOSITORY: 'o/r' }, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	const q = calls.filter((c) => c.cmd === 'gh' && /\/pulls\?/.test(c.args[1] || ''));
+	assert.equal(q.length, 1);
+	assert.equal(q[0].args[1], 'repos/o/r/pulls?state=all&head=o:publish/my-post&per_page=100');
+	assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'pr' && c.args[1] === 'list'));
+});
+test('30 筆以上的外人 PR 不會把本 App 被退回的 PR 擠出視窗：仍 skip、不重開', async () => {
+	const mk = markerOf({ slug: 'my-post', sha: SHA });
+	const outsiders = Array.from({ length: 45 }, (_, i) => botPr({ number: 100 + i, state: i % 2 ? 'OPEN' : 'CLOSED', body: mk, isCrossRepository: true, author: { login: `evil${i}` } }, 'my-post'));
+	const mine = botPr({ number: 5, state: 'CLOSED', body: mk }, 'my-post');
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [...outsiders, mine] });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.ok(!calls.some((c) => c.args.includes('push') || (c.cmd === 'gh' && c.args[1] === 'create')));
+});
+test('normalizePulls：state／merged／跨 repo／作者的對應；回傳達 100 筆（可能被截斷）就丟錯', () => {
+	const rest = (o) => ({ number: 1, state: 'closed', merged_at: null, body: 'b', user: { login: 'fake-app[bot]' }, head: { ref: 'publish/x', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { full_name: 'o/r' } }, ...o });
+	const out = normalizePulls(JSON.stringify([rest({ state: 'open' }), rest({ merged_at: 'x' }), rest({}), rest({ head: { ref: 'publish/x', repo: { full_name: 'fork/r' } } }), rest({ head: { ref: 'publish/x', repo: null } }), rest({ user: null })]));
+	assert.deepEqual(out.map((p) => p.state), ['OPEN', 'MERGED', 'CLOSED', 'CLOSED', 'CLOSED', 'CLOSED']);
+	assert.deepEqual(out.map((p) => p.isCrossRepository), [false, false, false, true, true, false]);
+	assert.equal(out[0].author.login, 'fake-app[bot]');
+	assert.equal(out[5].author, null);
+	assert.throws(() => normalizePulls(JSON.stringify(Array.from({ length: 100 }, () => rest({})))));
+	assert.deepEqual(normalizePulls(''), []);
+	assert.deepEqual(ownPrs(out, 'fake-app', 'x').map((p) => p.state), ['OPEN', 'MERGED', 'CLOSED']);
 });
