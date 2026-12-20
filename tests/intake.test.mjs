@@ -949,3 +949,36 @@ test('補開 auto-merge：fork 的同 sha OPEN PR 不補開', async () => {
 	await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
 	assert.deepEqual(mergeCalls(calls).map((c) => c.args[c.args.length - 1]), [URL7], '只對自己新開的');
 });
+
+// ---------- 第 2 輪 1：檢查看到的正文要跟 Astro 實際渲染的一致 ----------
+
+test('checkMarkdown：前言收尾行不是剛好 ---、正文首行縮排（Astro 會 trim）等繞法全部拒收', () => {
+	const F = 'title: 測試\ndescription: 說明\npubDate: 2026-12-20\ntags: [a]\n';
+	const X = '<img src=x onerror=alert(1)>';
+	const bad = {
+		'收尾 ---x': `---\n${F}---x\n${X}\n---\n`,
+		'收尾 ----': `---\n${F}----\n${X}\n---\n`,
+		'收尾 --- a': `---\n${F}--- a\n${X}\n---\n`,
+		'收尾 ---<img>': `---\n${F}---${X}\n---\n`,
+		'收尾 +++': `---\n${F}+++\n${X}\n---\n`,
+		'起始 ----': `----\n${F}---\n內文\n`,
+		'起始 --- x': `--- x\n${F}---\n內文\n`,
+		'首行縮排 4 空白': `---\n${F}---\n    ${X}\n`,
+		'首行縮排 tab': `---\n${F}---\n\t${X}\n`,
+		'空行後首行縮排': `---\n${F}---\n\n\n    ${X}\n`,
+		'首行縮排多行': `---\n${F}---\n    ${X}\n    more\n\n正文\n`,
+		'首行縮排 details': `---\n${F}---\n    <details open ontoggle=alert(1)>\n`,
+	};
+	for (const [k, v] of Object.entries(bad)) assert.equal(checkMarkdown(v).ok, false, k);
+	// 正常前言（含尾空白、CRLF）照常放行
+	for (const good of [`---\n${F}---\n內文\n`, `---\n${F}---  \n內文\n`, `---\r\n${F.replace(/\n/g, '\r\n')}---\r\n內文\r\n`]) assert.equal(checkMarkdown(good).ok, true, JSON.stringify(good));
+});
+
+test('checkMarkdown：「渲染用正文」與 Astro 的 parseFrontmatter＋trim 一致（對照測試）', async () => {
+	const { parseFrontmatter } = await import('@astrojs/internal-helpers/frontmatter');
+	const F = 'title: 測試\ndescription: 說明\npubDate: 2026-12-20\ntags: [a]\n';
+	const src = `---\n${F}---\n\n  縮排首行\n`;
+	const body = parseFrontmatter(src, { frontmatter: 'empty-with-spaces' }).content.trim();
+	assert.equal(body, '縮排首行', 'Astro 把正文 trim 掉前導空白——檢查必須看這份');
+	assert.equal(checkMarkdown(src).ok, true, '縮排被 trim 掉後只是普通文字，放行');
+});

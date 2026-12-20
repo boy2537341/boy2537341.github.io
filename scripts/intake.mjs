@@ -210,6 +210,11 @@ function getParser() {
 	if (!parseMdast) parseMdast = createRequire(import.meta.url)('satteri').markdownToMdast;
 	return parseMdast;
 }
+let parseFm = null;
+function getParseFrontmatter() {
+	if (!parseFm) parseFm = createRequire(import.meta.url)('@astrojs/internal-helpers/frontmatter').parseFrontmatter;
+	return parseFm;
+}
 /** 測試用：注入解析器（設 null 回到預設）。 */
 export function _setMdastParserForTest(fn) {
 	parseMdast = fn;
@@ -265,9 +270,25 @@ export function checkMarkdown(text) {
 			if (!new RegExp(`^${key}:\\s*\\S`, 'm').test(fm[1])) reasons.push(`欄位缺 ${key}`);
 		}
 	}
-	let found;
+	// 🔴 前言格式：起始行與收尾行必須恰好是 ---（後面只准行尾空白）。Astro 認任何以 --- 開頭的行當收尾
+	// （---x、----、---<img…> 都算），而解析器只認剛好 ---，兩邊會把不同的內容當成正文。
+	const lines = String(text).split('\n');
+	const FENCE = /^---[ \t]*\r?$/;
+	let closeAt = -1;
+	for (let i = 1; i < lines.length; i++) {
+		if (/^(---|\+\+\+)/.test(lines[i])) {
+			closeAt = i;
+			break;
+		}
+	}
+	if (!FENCE.test(lines[0]) || (closeAt >= 0 && !FENCE.test(lines[closeAt]))) reasons.push('前言格式不合規');
+	let found = new Set();
 	try {
 		found = astProblems(text);
+		// 🔴 Astro 實際渲染的正文：用 Astro 自己的 parseFrontmatter（empty-with-spaces）切掉前言、再 trim，對它也檢查一次
+		const { content } = getParseFrontmatter()(String(text), { frontmatter: 'empty-with-spaces' });
+		const body = content.trim();
+		for (const r of astProblems(body)) found.add(r);
 	} catch {
 		found = new Set(['Markdown 無法解析']);
 	}
