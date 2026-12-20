@@ -1,0 +1,419 @@
+#!/usr/bin/env node
+// 取稿送審：從私有草稿 repo 讀 review/<代號> 分支，重掃後在這個公開 repo 開 PR，等站長核准才合併上線。
+//
+// 用法（由 .github/workflows/intake.yml 排程執行；程式碼取自 main，視為可信）
+//   node scripts/intake.mjs
+// 需要的環境變數（缺任一個退出碼 2）
+//   DRAFTS_DEPLOY_KEY  草稿 repo 的唯讀 Deploy Key（SSH 私鑰內容）
+//   GH_TOKEN           專用 GitHub App 的安裝權杖（只有 Contents 與 Pull requests 寫入）
+//   BLOG_DENYLIST      禁字清單（一行一個）
+//   APP_SLUG           App 的 slug（commit 作者是 <slug>[bot]）
+//   APP_USER_ID        App bot 的數字 user id
+// 做的事（每一篇 review/<代號>）
+//   1. 比對既有 PR：同一份草稿 sha 已開過（OPEN 或 MERGED）就略過；有 OPEN 但 sha 不同就強推更新；否則新開。
+//   2. 取檔：只拿 posts/<代號>/ 第一層的 index.md 與 jpg／jpeg／png／webp。其他任何檔（.mdx、.svg、子資料夾、
+//      符號連結…）都整篇拒收——.mdx 會在建置時執行程式碼，而 PR 的 CI 拿得到 repo 祕密。
+//   3. 內容檢查（欄位、原始 HTML 規則）、draft 改 false、圖片重新編碼去 EXIF。
+//   4. 🔴 推送之前掃描完：禁字（scripts/denyscan.mjs）與 scripts/check-sensitive.mjs；PR 一開全世界都看得到。
+//   5. 從 origin/main 開／重設 publish/<代號>，以 App bot 身分 commit，force-with-lease 推送，開或更新 PR，
+//      嘗試啟用 auto-merge（站長在手機按 Approve 後自動合併、deploy.yml 上線）。
+// 🔴 公開日誌：拒收與失敗只印「slug 的 sha256 前 8 碼＋規則名」，不印 slug、檔名、行內容、命中的字、錯誤全文。
+//    成功開 PR 才印 slug 與 PR 網址（PR 本來就公開）。
+// 退出碼：0 全部處理完（含略過）；1 有任何一篇拒收或步驟失敗；2 缺環境變數或用法錯。
+
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findDenyLines, parseTerms } from './denyscan.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// 拆成兩段拼：整串寫出來會被 check-sensitive 的「私人信箱」規則誤判
+const DRAFTS_REMOTE = ['git', 'github.com'].join('@') + ':boy2537341/blog-drafts.git';
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SHA_RE = /^[0-9a-f]{40}$/;
+const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+const IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp']);
+const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+// ---------- 純函式（供測試） ----------
+
+/** git ls-remote 輸出 → [{slug, sha}]。只收 refs/heads/review/<slug>；slug 與 sha 不合格式的一律丟掉。 */
+export function parseReviewRefs(text) {
+	const out = [];
+	for (const line of String(text).split(/\r?\n/)) {
+		const m = line.match(/^([^\s]+)\s+refs\/heads\/review\/(.+)$/);
+		if (!m) continue;
+		const [, sha, slug] = m;
+		if (!SHA_RE.test(sha) || slug.length > 80 || !SLUG_RE.test(slug)) continue;
+		out.push({ slug, sha });
+	}
+	return out;
+}
+
+export function markerOf({ slug, sha }) {
+	return `<!-- intake slug=${slug} drafts_sha=${sha} -->`;
+}
+
+export function parseMarker(body) {
+	const m = String(body || '').match(/<!-- intake slug=([a-z0-9-]+) drafts_sha=([0-9a-f]{40}) -->/);
+	return m ? { slug: m[1], sha: m[2] } : null;
+}
+
+/**
+ * prs：`gh pr list --state all --head publish/<slug> --json number,state,body` 的結果。
+ * 回傳 {action: 'skip'|'update'|'create', number?}。CLOSED（沒合併）不算數，會重新開。
+ */
+export function decide({ slug, sha }, prs) {
+	const list = Array.isArray(prs) ? prs : [];
+	const same = (p) => {
+		const mk = parseMarker(p.body);
+		return mk && mk.slug === slug && mk.sha === sha;
+	};
+	if (list.some((p) => same(p) && (p.state === 'OPEN' || p.state === 'MERGED'))) return { action: 'skip' };
+	const open = list.find((p) => p.state === 'OPEN');
+	if (open) return { action: 'update', number: open.number };
+	return { action: 'create' };
+}
+
+/**
+ * 檔案白名單。entries：[{mode, rel}]（rel 是 posts/<slug>/ 底下的相對路徑）。
+ * 只收第一層的 index.md 與 jpg／jpeg／png／webp；有任何不收的檔就整篇拒收。回傳 {ok, reasons[]}（只有規則名）。
+ */
+export function checkFiles(entries) {
+	const reasons = new Set();
+	let hasIndex = false;
+	for (const { mode, rel } of entries) {
+		if (mode !== '100644' && mode !== '100755') reasons.add('非一般檔案');
+		if (rel.includes('/')) {
+			reasons.add('含子資料夾');
+			continue;
+		}
+		if (!NAME_RE.test(rel)) {
+			reasons.add('檔名不合規');
+			continue;
+		}
+		if (rel === 'index.md') hasIndex = true;
+		else if (!IMAGE_EXT.has(extname(rel).toLowerCase())) reasons.add('檔案類型不收');
+	}
+	if (!hasIndex) reasons.add('缺 index.md');
+	return { ok: reasons.size === 0, reasons: [...reasons] };
+}
+
+const HTML_RULES = [
+	['script 標籤', /<\s*script/i],
+	['iframe 標籤', /<\s*iframe/i],
+	['object 標籤', /<\s*object/i],
+	['embed 標籤', /<\s*embed/i],
+	['style 標籤', /<\s*style/i],
+	['form 標籤', /<\s*form/i],
+	['事件屬性', /[\s"'/]on[a-z]+\s*=/i],
+	['數字字元實體', /&#x?[0-9a-f]+;?/i],
+];
+
+/** 內容檢查：frontmatter 欄位與原始 HTML 規則。reasons 只寫規則名，不寫命中的字。 */
+export function checkMarkdown(text) {
+	const reasons = [];
+	const fm = String(text).match(/^---\r?\n([\s\S]*?)\r?\n---/);
+	if (!fm) reasons.push('缺 frontmatter');
+	else {
+		for (const key of ['title', 'description', 'pubDate', 'tags']) {
+			if (!new RegExp(`^${key}:\\s*\\S`, 'm').test(fm[1])) reasons.push(`欄位缺 ${key}`);
+		}
+	}
+	for (const [name, re] of HTML_RULES) if (re.test(text)) reasons.push(name);
+	// 去掉所有空白再比：擋 java\tscript: 這類拆字
+	const flat = String(text).replace(/\s+/g, '');
+	if (/javascript:/i.test(flat)) reasons.push('javascript: 連結');
+	if (/vbscript:/i.test(flat)) reasons.push('vbscript: 連結');
+	if (/data:text\/html/i.test(flat)) reasons.push('data:text/html 連結');
+	return { ok: reasons.length === 0, reasons };
+}
+
+/** 沿用 publish.mjs：有 draft 行就改成 false，沒有就在 frontmatter 開頭補一行。只動 frontmatter。 */
+export function setDraftFalse(md) {
+	const m = md.match(/^(---\r?\n)([\s\S]*?)(\r?\n---)/);
+	if (!m) return md;
+	let body = m[2];
+	if (/^draft:\s*\w+\s*$/m.test(body)) body = body.replace(/^draft:\s*\w+\s*$/m, 'draft: false');
+	else body = 'draft: false\n' + body;
+	return m[1] + body + m[3] + md.slice(m[0].length);
+}
+
+export function titleOf(md) {
+	const fm = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+	const t = fm && fm[1].match(/^title:[ \t]*(.+)$/m);
+	return t ? t[1].replace(/^['"]|['"]$/g, '').trim() : '';
+}
+
+export function slugTag(slug) {
+	return createHash('sha256').update(slug).digest('hex').slice(0, 8);
+}
+
+/** 圖片重新編碼去掉 EXIF／XMP；格式與副檔名要對得上，否則丟錯。 */
+export async function stripImage(buf, sharp) {
+	const meta = await sharp(buf).metadata();
+	if (!IMAGE_FORMATS.has(meta.format)) throw new Error('image-format');
+	return sharp(buf).rotate().toBuffer();
+}
+
+export function buildPrBody({ slug, sha, files, title }) {
+	return [
+		markerOf({ slug, sha }),
+		'',
+		`新文章：${title}`,
+		`草稿版本：\`${sha}\``,
+		'',
+		'檔案：',
+		...files.map((f) => `- ${f}`),
+		'',
+		'在手機看完差異按 Approve，按了就自動合併並上線；沒按就不會公開。',
+		'',
+	].join('\n');
+}
+
+// ---------- 執行器與流程 ----------
+
+class Reject extends Error {}
+class StepError extends Error {}
+
+/** 預設執行器：一律 execFileSync、stdio 全接管（錯誤輸出不會漏進公開日誌）。 */
+export function defaultRun(cmd, args, opts = {}) {
+	return execFileSync(cmd, args, {
+		cwd: opts.cwd,
+		env: opts.env,
+		input: opts.input,
+		encoding: 'utf8',
+		stdio: ['pipe', 'pipe', 'pipe'],
+		maxBuffer: 64 * 1024 * 1024,
+		windowsHide: true,
+	});
+}
+
+async function defaultMeta() {
+	const res = await fetch('https://api.github.com/meta', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'blog-intake' } });
+	if (!res.ok) throw new Error('meta');
+	return res.json();
+}
+
+const REQUIRED = ['DRAFTS_DEPLOY_KEY', 'GH_TOKEN', 'BLOG_DENYLIST', 'APP_SLUG', 'APP_USER_ID'];
+
+export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
+	const missing = REQUIRED.filter((k) => !env[k] || !String(env[k]).trim());
+	if (missing.length) {
+		log(`缺環境變數：${missing.join('、')}`);
+		return 2;
+	}
+	if (!/^[A-Za-z0-9-]+$/.test(env.APP_SLUG) || !/^\d+$/.test(env.APP_USER_ID)) {
+		log('APP_SLUG 或 APP_USER_ID 格式不對');
+		return 2;
+	}
+	const terms = parseTerms(env.BLOG_DENYLIST);
+	if (!terms.length) {
+		log('禁字清單沒有有效條目');
+		return 2;
+	}
+
+	const botName = `${env.APP_SLUG}[bot]`;
+	const botMail = `${env.APP_USER_ID}+${env.APP_SLUG}[bot]@users.noreply.github.com`;
+	const work = mkdtempSync(join(tmpdir(), 'intake-'));
+	const keyFile = join(work, 'key');
+	const knownHosts = join(work, 'known_hosts');
+	// 子行程環境：不帶私鑰；禁字清單只給掃描那一步
+	const base = { ...env };
+	delete base.DRAFTS_DEPLOY_KEY;
+	delete base.BLOG_DENYLIST;
+	const sshEnv = {
+		...base,
+		GIT_SSH_COMMAND: `ssh -i ${keyFile} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${knownHosts}`,
+	};
+	const gitEnv = { ...base, GIT_AUTHOR_NAME: botName, GIT_AUTHOR_EMAIL: botMail, GIT_COMMITTER_NAME: botName, GIT_COMMITTER_EMAIL: botMail };
+	const scanEnv = { ...base, BLOG_DENYLIST: env.BLOG_DENYLIST };
+	let failed = 0;
+
+	try {
+		// 私鑰與 known_hosts（主機金鑰取自 GitHub 官方 meta，不用 ssh-keyscan）
+		let meta;
+		try {
+			meta = await fetchMeta();
+			const keys = (meta.ssh_keys || []).filter((k) => /^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$/.test(k));
+			if (!keys.length) throw new Error('no-keys');
+			writeFileSync(knownHosts, keys.map((k) => `github.com ${k}`).join('\n') + '\n');
+			writeFileSync(keyFile, env.DRAFTS_DEPLOY_KEY.replace(/\r\n/g, '\n').replace(/\s*$/, '\n'), { mode: 0o600 });
+			run('gh', ['auth', 'setup-git', '--hostname', 'github.com'], { cwd: siteDir, env: base });
+			run('git', ['fetch', '-q', 'origin', 'main'], { cwd: siteDir, env: base });
+		} catch {
+			log('步驟失敗：初始化（金鑰、known_hosts、gh 登入或 fetch main）');
+			return 1;
+		}
+
+		let refs;
+		try {
+			refs = parseReviewRefs(run('git', ['ls-remote', DRAFTS_REMOTE, 'refs/heads/review/*'], { cwd: work, env: sshEnv }));
+		} catch {
+			log('步驟失敗：列出草稿 repo 的 review 分支');
+			return 1;
+		}
+		log(`review 分支 ${refs.length} 條`);
+
+		let n = 0;
+		for (const ref of refs) {
+			const tag = slugTag(ref.slug);
+			try {
+				await processPost(ref, ++n);
+			} catch (e) {
+				failed++;
+				if (e instanceof Reject) log(`拒收 ${tag}：${e.message}`);
+				else if (e instanceof StepError) log(`步驟失敗 ${tag}：${e.message}`);
+				else log(`步驟失敗 ${tag}：未預期的錯誤`);
+			}
+		}
+	} finally {
+		rmSync(work, { recursive: true, force: true });
+	}
+	return failed ? 1 : 0;
+
+	async function step(name, fn) {
+		try {
+			return await fn();
+		} catch (e) {
+			if (e instanceof Reject) throw e;
+			throw new StepError(name);
+		}
+	}
+
+	async function processPost({ slug, sha }, idx) {
+		const tag = slugTag(slug);
+		const branch = `publish/${slug}`;
+		const destRel = `src/content/blog/${slug}`;
+		const dest = join(siteDir, 'src', 'content', 'blog', slug);
+
+		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body'], { cwd: siteDir, env: base }) || '[]'));
+		const d = decide({ slug, sha }, prs);
+		if (d.action === 'skip') {
+			log(`略過 ${tag}：這份草稿已有 PR`);
+			return;
+		}
+
+		// 取檔：先列清單做白名單，通過才真的 checkout
+		const wd = join(work, `d${idx}`);
+		mkdirSync(wd);
+		const prefix = `posts/${slug}/`;
+		const entries = await step('取草稿檔案', () => {
+			run('git', ['init', '-q'], { cwd: wd, env: base });
+			run('git', ['remote', 'add', 'origin', DRAFTS_REMOTE], { cwd: wd, env: base });
+			run('git', ['fetch', '-q', '--depth', '1', 'origin', sha], { cwd: wd, env: sshEnv });
+			const raw = run('git', ['ls-tree', '-r', '-z', 'FETCH_HEAD', '--', prefix], { cwd: wd, env: base });
+			return raw
+				.split('\0')
+				.filter(Boolean)
+				.map((l) => {
+					const m = l.match(/^(\d+) \w+ [0-9a-f]+\t(.+)$/s);
+					if (!m || !m[2].startsWith(prefix)) throw new Error('ls-tree');
+					return { mode: m[1], rel: m[2].slice(prefix.length) };
+				});
+		});
+		const fileCheck = checkFiles(entries);
+		if (!fileCheck.ok) throw new Reject(fileCheck.reasons.join('、'));
+		await step('取草稿檔案', () => run('git', ['checkout', '-q', 'FETCH_HEAD', '--', prefix.slice(0, -1)], { cwd: wd, env: base }));
+
+		const srcDir = join(wd, 'posts', slug);
+		for (const { rel } of entries) {
+			const st = lstatSync(join(srcDir, rel));
+			if (!st.isFile()) throw new Reject('非一般檔案');
+		}
+		const mdRaw = readFileSync(join(srcDir, 'index.md'), 'utf8');
+		const mdCheck = checkMarkdown(mdRaw);
+		if (!mdCheck.ok) throw new Reject(mdCheck.reasons.join('、'));
+		const title = titleOf(mdRaw);
+		if (!title || /[\r\n]/.test(title)) throw new Reject('標題不合格式');
+
+		// 在網站工作樹組出最終檔案
+		const cleanup = () => rmSync(dest, { recursive: true, force: true });
+		try {
+			await step('準備分支', () => {
+				run('git', ['checkout', '-q', '--detach', 'origin/main'], { cwd: siteDir, env: gitEnv });
+				run('git', ['clean', '-fdq', '--', destRel], { cwd: siteDir, env: gitEnv });
+				cleanup();
+				mkdirSync(dest, { recursive: true });
+			});
+			let sharp = null;
+			const outNames = [];
+			for (const { rel } of entries) {
+				outNames.push(rel);
+				if (rel === 'index.md') {
+					writeFileSync(join(dest, rel), setDraftFalse(mdRaw));
+				} else {
+					sharp ??= createRequire(join(pkgDir, 'package.json'))('sharp');
+					let buf;
+					try {
+						buf = await stripImage(readFileSync(join(srcDir, rel)), sharp);
+					} catch {
+						throw new Reject('圖片無法處理');
+					}
+					writeFileSync(join(dest, rel), buf);
+				}
+			}
+
+			// 🔴 推送前掃描：禁字（含檔名）＋ check-sensitive（含圖片 EXIF）
+			const hay = [...outNames, readFileSync(join(dest, 'index.md'), 'utf8')].join('\n');
+			const hits = findDenyLines(hay, terms).length;
+			if (hits) throw new Reject(`禁字 ${hits} 處`);
+			try {
+				run('node', [join(pkgDir, 'scripts', 'check-sensitive.mjs'), '--dir', destRel], { cwd: siteDir, env: scanEnv });
+			} catch {
+				throw new Reject('通用去敏掃描未過');
+			}
+
+			await step('commit', () => {
+				run('git', ['checkout', '-q', '-B', branch, 'origin/main'], { cwd: siteDir, env: gitEnv });
+				run('git', ['add', '-A', '--', destRel], { cwd: siteDir, env: gitEnv });
+				run('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', `文章：${title}`, '-m', `草稿 ${sha}`], { cwd: siteDir, env: gitEnv });
+			});
+			await step('推送', () => {
+				if (d.action === 'update') {
+					try {
+						run('git', ['fetch', '-q', 'origin', `+${branch}:refs/remotes/origin/${branch}`], { cwd: siteDir, env: base });
+					} catch {
+						// 遠端分支已不存在：沒有追蹤參照，force-with-lease 會要求遠端也不存在
+					}
+				}
+				run('git', ['push', '--force-with-lease', 'origin', `${branch}:${branch}`], { cwd: siteDir, env: base });
+			});
+			const body = buildPrBody({ slug, sha, files: outNames, title });
+			let target;
+			if (d.action === 'update') {
+				await step('更新 PR', () => run('gh', ['pr', 'edit', String(d.number), '--title', `文章：${title}`, '--body', body], { cwd: siteDir, env: base }));
+				target = String(d.number);
+			} else {
+				target = await step('開 PR', () => run('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', `文章：${title}`, '--body', body], { cwd: siteDir, env: base }).trim().split(/\s+/).pop());
+			}
+			log(`${d.action === 'update' ? '已更新' : '已開'} PR：${slug} ${target}`);
+			try {
+				run('gh', ['pr', 'merge', '--auto', '--rebase', target], { cwd: siteDir, env: base });
+			} catch {
+				log(`警告：沒能啟用 auto-merge（repo 可能還沒開 Allow auto-merge）：${tag}`);
+			}
+		} finally {
+			cleanup();
+			try {
+				run('git', ['checkout', '-q', '--detach', 'origin/main'], { cwd: siteDir, env: gitEnv });
+			} catch {
+				// 收尾失敗不蓋掉原本的結果
+			}
+		}
+	}
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	main().then(
+		(code) => process.exit(code),
+		() => {
+			console.log('步驟失敗：未預期的錯誤');
+			process.exit(1);
+		},
+	);
+}

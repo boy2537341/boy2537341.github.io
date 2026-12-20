@@ -1,0 +1,63 @@
+name: 取稿送審
+
+# 從私有草稿 repo 的 review/<代號> 分支取稿，重掃後開 PR（站長是 CODEOWNERS，核准後 auto-merge，main 的 push 觸發 deploy.yml）。
+# 程式碼一律取自 main（可信）；草稿只當資料讀，不執行。細節見 scripts/intake.mjs 檔頭。
+# 🔴 run 區塊不准出現 ${{ }}：所有值都經 env 傳入；祕密只放在需要它的那一步。
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: intake
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    name: 取稿送審
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: 取稿
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: 取得 App 權杖
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PUBLISH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUBLISH_APP_KEY }}
+          owner: boy2537341
+          repositories: boy2537341.github.io
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: 取 App bot 的 user id
+        id: bot
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          echo "user-id=${id}" >> "$GITHUB_OUTPUT"
+
+      - name: 取稿送審
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          APP_USER_ID: ${{ steps.bot.outputs.user-id }}
+          DRAFTS_DEPLOY_KEY: ${{ secrets.DRAFTS_DEPLOY_KEY }}
+          BLOG_DENYLIST: ${{ secrets.BLOG_DENYLIST }}
+        run: node scripts/intake.mjs

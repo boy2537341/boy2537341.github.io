@@ -30,6 +30,9 @@ jobs:
 
       - run: npm ci
 
+      - name: 單元測試
+        run: npm run test:unit
+
       - name: 去敏掃描（這個 PR 的每個 commit 與訊息）
         env:
           BLOG_DENYLIST: ${{ secrets.BLOG_DENYLIST }}
