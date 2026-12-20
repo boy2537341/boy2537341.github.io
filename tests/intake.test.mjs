@@ -1196,3 +1196,68 @@ test('K6：ls-remote 回來的 ref 名不是要推的那條 → 不推', () => {
 	assert.ok(!calls.some((c) => / push /.test(` ${c} `)));
 	assert.throws(() => pushWithLease((cmd, args) => (args[0] === 'ls-remote' ? 'garbage line here\n' : ''), { cwd: '.', env: {}, branch: 'publish/x' }));
 });
+
+// ---------- 初始化：主機金鑰取得、重試、四段各自的失敗訊息 ----------
+
+test('初始化：meta 帶 App 權杖、known_hosts 只收格式合法的金鑰', async () => {
+	const seen = [];
+	const meta = async (o) => {
+		seen.push(o);
+		return { ssh_keys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE', 'ecdsa-sha2-nistp256 AAAA bad extra', 'not a key', 'ssh-rsa AAAAB3NzaC1yc2E=', '-o ProxyCommand=evil'] };
+	};
+	let hosts = null;
+	const { run: inner } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const run = (cmd, args, opts = {}) => {
+		if (cmd === 'git' && args[0] === 'ls-remote' && hosts === null) hosts = readFileSync(/UserKnownHostsFile=(\S+)/.exec(opts.env.GIT_SSH_COMMAND)[1], 'utf8');
+		return inner(cmd, args, opts);
+	};
+	const code = await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT });
+	assert.equal(code, 0);
+	assert.deepEqual(seen, [{ token: TOKEN }]);
+	assert.equal(hosts, 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE\ngithub.com ssh-rsa AAAAB3NzaC1yc2E=\n');
+});
+
+test('初始化：meta 第一次失敗會重試一次，第二次成功就往下走', async () => {
+	let n = 0;
+	const meta = async () => {
+		n++;
+		if (n === 1) throw new Error('meta');
+		return META();
+	};
+	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(n, 2);
+});
+
+test('初始化：meta 兩次都取不到＝exit 1、只試兩次、訊息指名取主機金鑰、後面的步驟都不跑', async () => {
+	let n = 0;
+	const meta = async () => {
+		n++;
+		throw new Error(TOKEN); // 錯誤內容就算帶權杖，訊息也不得外露
+	};
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.equal(n, 2);
+	assert.deepEqual(out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
+	assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'auth'));
+	assert.ok(!calls.some((c) => c.cmd === 'git' && c.args[0] === 'ls-remote'));
+});
+
+test('初始化：meta 回來沒有任何合法金鑰＝取主機金鑰那段失敗（不退回不驗）', async () => {
+	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const out = [];
+	const meta = async () => ({ ssh_keys: ['garbage'] });
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.deepEqual(out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
+});
+
+test('初始化：gh 登入與 fetch main 失敗各自指名，且訊息不含權杖與私鑰', async () => {
+	for (const [re, msg] of [[/^gh auth setup-git/, '步驟失敗：初始化・gh 登入（setup-git）'], [/^git fetch -q origin main$/, '步驟失敗：初始化・fetch main']]) {
+		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' }, failOn: re });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
+		assert.deepEqual(out, [msg]);
+		assert.ok(!out.join('').includes(TOKEN) && !out.join('').includes('FAKEKEYBODY') && !out.join('').includes('my-post'));
+	}
+});
