@@ -506,8 +506,8 @@ async function defaultMeta() {
 }
 
 const RULES_NOT_READY = '審查規則未就緒（需要 branch ruleset：核准數、Code Owners、推新內容撤銷核准、最新推送需他人核准）：整輪不取稿';
-const MAX_PRS_PER_RUN = 3;
-const MAX_REJECTS_PER_RUN = 10;
+const MAX_PRS_PER_RUN = 3; // 每輪最多開／更新幾條 PR（PR 是公開物，要限量）
+const MAX_REFS_PER_RUN = 50; // 每輪最多處理幾條 review 分支（防逾時）。拒收不佔 PR 名額、不另設上限：拒收不推送、成本低
 const REQUIRED = ['DRAFTS_DEPLOY_KEY', 'GH_TOKEN', 'BLOG_DENYLIST', 'APP_SLUG', 'APP_USER_ID'];
 
 export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
@@ -560,6 +560,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 	const gitEnv = { ...base, GIT_AUTHOR_NAME: botName, GIT_AUTHOR_EMAIL: botMail, GIT_COMMITTER_NAME: botName, GIT_COMMITTER_EMAIL: botMail };
 	const scanEnv = { ...base, BLOG_DENYLIST: env.BLOG_DENYLIST };
 	let failed = 0;
+	let prActions = 0; // 本輪已開／更新的 PR 數（推送成功後立刻算，後面補開 auto-merge 失敗也照算）
 
 	try {
 		// 私鑰與 known_hosts（主機金鑰取自 GitHub 官方 meta，不用 ssh-keyscan）
@@ -586,21 +587,33 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		}
 		log(`review 分支 ${refs.length} 條`);
 
-		// 每輪上限：開／更新 PR 最多 MAX_PRS_PER_RUN 條；沒有 PR 動作的（略過不算）最多再處理 MAX_REJECTS_PER_RUN 條，
-		// 其餘留到下一輪（日誌只寫條數，不印名稱）。
+		// 每輪上限：開／更新 PR 最多 MAX_PRS_PER_RUN 條；整輪處理的分支最多 MAX_REFS_PER_RUN 條（超過時最新 commit 的優先）。
+		// 拒收與略過都不佔 PR 名額，所以前面排的壞稿餓不死後面的好稿。其餘留到下一輪（日誌只寫條數，不印名稱）。
+		if (refs.length > MAX_REFS_PER_RUN) {
+			try {
+				const meta = join(work, 'meta');
+				mkdirSync(meta);
+				run('git', ['init', '-q'], { cwd: meta, env: base });
+				run('git', ['remote', 'add', 'origin', DRAFTS_REMOTE], { cwd: meta, env: base });
+				run('git', ['fetch', '-q', '--depth', '1', 'origin', '+refs/heads/review/*:refs/heads/rv/*'], { cwd: meta, env: sshEnv });
+				const order = new Map();
+				for (const l of String(run('git', ['for-each-ref', '--sort=-committerdate', '--format=%(refname)', 'refs/heads/rv/'], { cwd: meta, env: base })).split(/\r?\n/)) {
+					if (l.startsWith('refs/heads/rv/')) order.set(l.slice('refs/heads/rv/'.length), order.size);
+				}
+				refs = refs.map((r, i) => ({ r, i })).sort((x, y) => (order.get(x.r.slug) ?? Infinity) - (order.get(y.r.slug) ?? Infinity) || x.i - y.i).map((x) => x.r);
+			} catch {
+				// 取不到 commit 時間：維持名稱順序
+			}
+		}
 		let n = 0;
-		let prActions = 0;
-		let others = 0;
 		let visited = 0;
 		for (const ref of refs) {
-			if (prActions >= MAX_PRS_PER_RUN || others >= MAX_REJECTS_PER_RUN) break;
+			if (prActions >= MAX_PRS_PER_RUN || visited >= MAX_REFS_PER_RUN) break;
 			visited++;
 			const tag = slugTag(ref.slug, env.BLOG_DENYLIST);
 			try {
-				const r = await processPost(ref, ++n);
-				if (r === 'pr') prActions++;
+				await processPost(ref, ++n);
 			} catch (e) {
-				others++;
 				failed++;
 				if (e instanceof Reject) log(`拒收 ${tag}：${e.message}`);
 				else if (e instanceof StepError) log(`步驟失敗 ${tag}：${e.message}`);
@@ -768,6 +781,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			} else {
 				target = await step('開 PR', () => run('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', `文章：${safeTitle(title)}`, '--body', body], { cwd: siteDir, env: base }).trim().split(/\s+/).pop());
 			}
+			prActions++;
 			log(`${d.action === 'update' ? '已更新' : '已開'} PR：${slug} ${target}`);
 			// 🔴 開 auto-merge 前再驗一次：剛推完的 PR 必須是「等待審查」（核准應已被撤銷）。
 			ensureAutoMerge(target, { allowApproved: false });

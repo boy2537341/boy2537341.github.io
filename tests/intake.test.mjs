@@ -188,8 +188,9 @@ const GOOD_RULES = [
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
 const withRule = (patch) => [{ type: 'pull_request', ruleset_id: 1, parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null }) {
+function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null }) {
 	const calls = [];
+	const filesOf = (p) => (typeof files === 'function' ? files(p.replace(/^posts\//, '').replace(/\/$/, '')) : files);
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
 		const line = `${cmd} ${args.join(' ')}`;
@@ -206,11 +207,12 @@ function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteB
 		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') return remoteBranch ? `${remoteBranch}\t${args[2]}\n` : '';
 		if (cmd === 'git' && args[0] === 'rev-list') return typeof behind === 'string' ? behind : `${behind}\n`;
 		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n`).join('');
-		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(files).map((n) => `100644 blob ${'c'.repeat(40)}\t${args[args.length - 1]}${n}\0`).join('');
+		if (cmd === 'git' && args[0] === 'for-each-ref') return forEachRef;
+		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(filesOf(args[args.length - 1])).map((n) => `100644 blob ${'c'.repeat(40)}\t${args[args.length - 1]}${n}\0`).join('');
 		if (cmd === 'git' && args[0] === 'checkout' && args.includes('FETCH_HEAD')) {
 			const d = join(opts.cwd, args[args.length - 1]);
 			mkdirSync(d, { recursive: true });
-			if (!ghost) for (const [n, c] of Object.entries(files)) (dirNames.includes(n) ? mkdirSync(join(d, n)) : writeFileSync(join(d, n), c));
+			if (!ghost) for (const [n, c] of Object.entries(filesOf(args[args.length - 1]))) (dirNames.includes(n) ? mkdirSync(join(d, n)) : writeFileSync(join(d, n), c));
 			return '';
 		}
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'create') return 'https://github.com/boy2537341/boy2537341.github.io/pull/7\n';
@@ -1103,4 +1105,44 @@ test('normalizePulls：state／merged／跨 repo／作者的對應；回傳達 1
 	assert.throws(() => normalizePulls(JSON.stringify(Array.from({ length: 100 }, () => rest({})))));
 	assert.deepEqual(normalizePulls(''), []);
 	assert.deepEqual(ownPrs(out, 'fake-app', 'x').map((p) => p.state), ['OPEN', 'MERGED', 'CLOSED']);
+});
+
+// ---------- 第 2 輪 5：拒收不佔名額、整輪硬上限 ----------
+
+test('前面 10 條壞稿＋1 條好稿：好稿當輪就被處理（拒收不設上限、不餓死後面的）', async () => {
+	const bad = Array.from({ length: 10 }, (_, i) => `aa-bad-${String(i).padStart(2, '0')}`);
+	const slugs = [...bad, 'zz-good'];
+	const { run, calls } = fakeRun({ slug: 'x', slugs, files: (sl) => (sl === 'zz-good' ? { 'index.md': FM } : { 'index.md': FM, 'evil.mdx': 'x' }) });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1, '有拒收仍 exit 1');
+	assert.equal(calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'create').length, 1, '好稿開了 PR');
+	assert.ok(out.some((m) => m.startsWith('已開 PR：zz-good')));
+	assert.equal(out.filter((m) => m.startsWith('拒收')).length, 10);
+	assert.ok(!out.join('\n').includes('待處理'));
+});
+test('整輪處理上限 50 條：超過時最新 commit 的優先，日誌只寫條數；好稿即使名稱排最後也先處理', async () => {
+	const slugs = Array.from({ length: 60 }, (_, i) => `bad-${String(i).padStart(2, '0')}`).concat(['zz-newest']);
+	const forEachRef = ['zz-newest', ...slugs.slice(0, 60)].map((x) => `refs/heads/rv/${x}`).join('\n') + '\n';
+	const { run, calls } = fakeRun({ slug: 'x', slugs, forEachRef, files: (sl) => (sl === 'zz-newest' ? { 'index.md': FM } : { 'index.md': FM, 'evil.mdx': 'x' }) });
+	const out = [];
+	await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	assert.ok(out.some((m) => m.startsWith('已開 PR：zz-newest')));
+	assert.equal(out.filter((m) => m.startsWith('拒收')).length, 49);
+	assert.ok(out.includes('還有 11 條待處理，留到下一輪'));
+	assert.ok(calls.some((c) => c.args[0] === 'for-each-ref'));
+	for (const c of calls) assert.ok(!(c.env && c.env.BLOG_DENYLIST && c.args[0] === 'fetch'), '取 commit 時間那步不帶禁字清單');
+	// 取不到 commit 時間（for-each-ref 失敗）：維持名稱順序、仍不超過 50 條
+	const f2 = fakeRun({ slug: 'x', slugs, files: { 'index.md': FM, 'evil.mdx': 'x' }, failOn: /^git for-each-ref/ });
+	const out2 = [];
+	await main({ run: f2.run, env: BASE_ENV, log: (m) => out2.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	assert.equal(out2.filter((m) => m.startsWith('拒收')).length, 50);
+	assert.ok(out2.includes('還有 11 條待處理，留到下一輪'));
+});
+test('PR 名額（3 條）以推送成功算起：之後補開 auto-merge 失敗也照算，不會超開', async () => {
+	const slugs = ['aa-1', 'bb-2', 'cc-3', 'dd-4', 'ee-5'];
+	const { run, calls } = fakeRun({ slug: 'x', slugs, files: { 'index.md': FM }, decision: null });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.equal(calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'create').length, 3);
+	assert.ok(out.includes('還有 2 條待處理，留到下一輪'));
 });
