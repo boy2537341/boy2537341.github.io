@@ -351,6 +351,37 @@ export function checkReviewRules(text) {
 }
 
 /** 拒收日誌的標籤：以祕密（BLOG_DENYLIST 內容）當金鑰的 HMAC 前 8 碼；不知道金鑰的人無法靠猜 slug 反推。 */
+/** rules 回傳裡 type=pull_request 的規則所屬的 ruleset_id（去重、必須是正整數；缺漏就回空陣列＝不通過）。 */
+export function pullRequestRulesetIds(text) {
+	let rules;
+	try {
+		rules = JSON.parse(String(text));
+	} catch {
+		return [];
+	}
+	if (!Array.isArray(rules)) return [];
+	const ids = new Set();
+	for (const r of rules) {
+		if (!r || r.type !== 'pull_request') continue;
+		if (!Number.isInteger(r.ruleset_id) || r.ruleset_id <= 0) return [];
+		ids.add(r.ruleset_id);
+	}
+	return [...ids];
+}
+
+/**
+ * GET /repos/{o}/{r}/rulesets/{id} 的回傳：current_user_can_bypass（官方文件列舉：always／pull_requests_only／never／exempt）
+ * 是「發出這次請求的身分」能不能繞過；用 App 權杖查，必須是 never。其餘值或欄位缺＝不通過。
+ */
+export function checkRulesetNoBypass(text) {
+	try {
+		const j = JSON.parse(String(text));
+		return !!j && typeof j === 'object' && j.current_user_can_bypass === 'never';
+	} catch {
+		return false;
+	}
+}
+
 export function slugTag(slug, key = '') {
 	return createHmac('sha256', String(key)).update(slug).digest('hex').slice(0, 8);
 }
@@ -483,10 +514,17 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 	delete base.BLOG_DENYLIST;
 
 	// 🔴 沒設好審查規則就整輪不動（不推、不開 PR、不 fetch 草稿）：固定一行日誌，不含任何 slug
+	const repo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(env.GITHUB_REPOSITORY || '') ? env.GITHUB_REPOSITORY : '{owner}/{repo}';
 	try {
-		const repo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(env.GITHUB_REPOSITORY || '') ? env.GITHUB_REPOSITORY : '{owner}/{repo}';
-		const verdict = checkReviewRules(run('gh', ['api', `repos/${repo}/rules/branches/main?per_page=100`], { cwd: siteDir, env: base }));
-		if (!verdict.ok) throw new Error('rules');
+		const rulesText = run('gh', ['api', `repos/${repo}/rules/branches/main?per_page=100`], { cwd: siteDir, env: base });
+		if (!checkReviewRules(rulesText).ok) throw new Error('rules');
+		// 🔴 bypass 名單：rules 端點看不到。對每個提供 pull_request 規則的 ruleset 再查一次，
+		// 要求「用這個 App 權杖」查到的 current_user_can_bypass 是 never（讀不到、欄位缺、別的值＝不通過）。
+		const ids = pullRequestRulesetIds(rulesText);
+		if (!ids.length) throw new Error('ids');
+		for (const id of ids) {
+			if (!checkRulesetNoBypass(run('gh', ['api', `repos/${repo}/rulesets/${id}`], { cwd: siteDir, env: base }))) throw new Error('bypass');
+		}
 	} catch {
 		log(RULES_NOT_READY);
 		return 1;

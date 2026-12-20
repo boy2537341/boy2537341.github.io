@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -174,14 +174,15 @@ const GOOD_RULES = [
 	{ type: 'deletion', ruleset_id: 1 },
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
-const withRule = (patch) => [{ type: 'pull_request', parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null }) {
+const withRule = (patch) => [{ type: 'pull_request', ruleset_id: 1, parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
+function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null }) {
 	const calls = [];
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
 		const line = `${cmd} ${args.join(' ')}`;
 		if (onCall) onCall({ cmd, args, cwd: opts.cwd });
 		if (failOn && failOn.test(line)) throw new Error(`boom ${slug}`);
+		if (cmd === 'gh' && args[0] === 'api' && /\/rulesets\/\d+$/.test(args[1])) return rulesetRaw ?? JSON.stringify({ id: 1, current_user_can_bypass: bypass });
 		if (cmd === 'gh' && args[0] === 'api') return rulesRaw ?? JSON.stringify(rules);
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision, autoMergeRequest: autoMerge });
 		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') return remoteBranch ? `${remoteBranch}\t${args[2]}\n` : '';
@@ -1014,4 +1015,45 @@ test('main：禁字有 _／.／附加符號的變形時，對應代號仍拒收�
 		assert.ok(!out.join('\n').includes(slug));
 		assert.ok(!calls.some((c) => /^gh pr|push/.test(cmdLine(c))), list);
 	}
+});
+
+// ---------- 第 2 輪 3：bypass 名單 ----------
+
+test('pullRequestRulesetIds／checkRulesetNoBypass：只有 never 通過', () => {
+	assert.deepEqual(pullRequestRulesetIds(JSON.stringify(GOOD_RULES)), [1]);
+	assert.deepEqual(pullRequestRulesetIds(JSON.stringify([...GOOD_RULES, { type: 'pull_request', ruleset_id: 9, parameters: {} }, { type: 'pull_request', ruleset_id: 9, parameters: {} }])), [1, 9]);
+	assert.deepEqual(pullRequestRulesetIds(JSON.stringify([{ type: 'pull_request', parameters: {} }])), [], 'ruleset_id 缺＝不通過');
+	assert.deepEqual(pullRequestRulesetIds('壞'), []);
+	assert.equal(checkRulesetNoBypass('{"current_user_can_bypass":"never"}'), true);
+	for (const v of ['always', 'pull_requests_only', 'exempt', '', null, undefined, 'NEVER']) assert.equal(checkRulesetNoBypass(JSON.stringify({ current_user_can_bypass: v })), false, String(v));
+	assert.equal(checkRulesetNoBypass('{}'), false);
+	assert.equal(checkRulesetNoBypass('不是 JSON'), false);
+	assert.equal(checkRulesetNoBypass('null'), false);
+});
+test('main：App 能繞過 ruleset（always／pull_requests_only／exempt）、欄位缺、ruleset 讀不到、ruleset_id 缺 → 整輪不推送、不開 PR', async () => {
+	const cases = [{ bypass: 'always' }, { bypass: 'pull_requests_only' }, { bypass: 'exempt' }, { rulesetRaw: '{"id":1}' }, { rulesetRaw: '<html>' }, { failOn: /^gh api repos\/.*\/rulesets\// }, { rules: [{ ...GOOD_RULES[1], ruleset_id: undefined }] }];
+	for (const c of cases) {
+		const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, ...c });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1, JSON.stringify(c));
+		assert.equal(out.length, 1);
+		assert.match(out[0], /^審查規則未就緒/);
+		assert.ok(!calls.some((x) => / push /.test(cmdLine(x)) || /^gh pr/.test(cmdLine(x)) || /ls-remote/.test(cmdLine(x))), JSON.stringify(c));
+	}
+});
+test('main：bypass 檢查對每個 pull_request 規則的 ruleset 都查（組織層＋repo 層兩個 id 都要 never）', async () => {
+	const rules = [
+		{ type: 'pull_request', ruleset_id: 11, parameters: GOOD_RULES[1].parameters },
+		{ type: 'pull_request', ruleset_id: 22, parameters: { required_approving_review_count: 0 } },
+	];
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, rules });
+	assert.equal(await main({ run, env: { ...BASE_ENV, GITHUB_REPOSITORY: 'o/r' }, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+	const asked = calls.filter((c) => c.cmd === 'gh' && /\/rulesets\/\d+$/.test(c.args[1] || '')).map((c) => c.args[1]);
+	assert.deepEqual(asked, ['repos/o/r/rulesets/11', 'repos/o/r/rulesets/22']);
+	// 其中一個能繞過就整輪不動
+	let n = 0;
+	const f2 = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, rules });
+	const run2 = (cmd, args, opts) => (cmd === 'gh' && /\/rulesets\/\d+$/.test(args[1] || '') && ++n === 2 ? JSON.stringify({ current_user_can_bypass: 'always' }) : f2.run(cmd, args, opts));
+	assert.equal(await main({ run: run2, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 1);
+	assert.ok(!f2.calls.some((c) => c.args[0] === 'push'));
 });
