@@ -1,0 +1,20 @@
+name: 核准實測
+
+# 第 5 關：手機核准實測。手動觸發後停在「等核准」，要在手機 GitHub App 按核准才會往下跑；不按就一直停著。
+# 這個流程什麼都不改：不讀祕密、不推送、不部署，只印一行時間。
+# 「發布」環境：審核人只有站長本人、只允許受保護的分支（main）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: 核准實測
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: 發布
+    steps:
+      - name: 已核准
+        run: echo "核准後才會跑到這一步：$(date -u +%Y-%m-%dT%H:%M:%SZ)"
