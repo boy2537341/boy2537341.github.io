@@ -355,6 +355,27 @@ export function slugTag(slug, key = '') {
 	return createHmac('sha256', String(key)).update(slug).digest('hex').slice(0, 8);
 }
 
+// 代號只准 [a-z0-9-]，禁字詞裡的底線、點、撇號、間隔號、空白、連字號、附加符號在轉成代號時都會被換掉或拿掉，
+// 所以另外把詞轉成「精簡形」（只剩 [a-z0-9]）再比對代號的精簡形（去掉連字號）。
+// 精簡形太短（< 3 個字元）不比，避免誤擋一般單字；純中日韓的詞精簡形是空的，維持原本的比對。
+export const SLUG_COMPACT_MIN = 3;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+export function compactForms(term) {
+	if (CJK.test(term)) return [];
+	const t = String(term).toLowerCase();
+	const forms = new Set();
+	for (const v of [t, t.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')]) {
+		forms.add(v.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]/g, ''));
+	}
+	return [...forms].filter((x) => x.length >= SLUG_COMPACT_MIN);
+}
+/** 代號是否命中禁字：原本的正規化比對（含去連字號）＋精簡形比對。terms 是 parseTerms 的結果。 */
+export function slugDenied(slug, terms) {
+	if (countDenyHits(slug, terms) || countDenyHits(slug.replace(/-/g, ''), terms)) return true;
+	const compactSlug = slug.replace(/-/g, '');
+	return terms.some((t) => compactForms(t).some((c) => compactSlug.includes(c)));
+}
+
 /** 進 commit 訊息與 PR 標題前：@ 換全形（不通知人）、#數字 換全形（不觸發 Closes #N）、去反引號。 */
 export function safeTitle(t) {
 	return String(t).replace(/`/g, '').replace(/@/g, '＠').replace(/#(?=\d)/g, '＃');
@@ -580,7 +601,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 
 		// 🔴 代號本身也要過禁字掃描，而且要在任何會帶出 slug 的動作（gh pr list、分支名、PR 內文）之前：
 		// slug 會出現在分支名、PR 內文標記、Actions 日誌與網站網址。連字號去掉再掃一次（zz-banned-word 也算）。
-		if (countDenyHits(slug, terms) || countDenyHits(slug.replace(/-/g, ''), terms)) throw new Reject('代號命中禁字');
+		if (slugDenied(slug, terms)) throw new Reject('代號命中禁字');
 
 		const prs = await step('查既有 PR', () => JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--head', branch, '--json', 'number,state,body,author,isCrossRepository,headRefName,baseRefName'], { cwd: siteDir, env: base }) || '[]'));
 		let d = decide({ slug, sha }, prs, env.APP_SLUG);
