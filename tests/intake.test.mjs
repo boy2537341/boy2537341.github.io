@@ -175,7 +175,7 @@ const GOOD_RULES = [
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
 const withRule = (patch) => [{ type: 'pull_request', parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED' }) {
+function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null }) {
 	const calls = [];
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
@@ -183,7 +183,7 @@ function fakeRun({ slug, slugs = null, dirNames = [], files, prs = null, remoteB
 		if (onCall) onCall({ cmd, args, cwd: opts.cwd });
 		if (failOn && failOn.test(line)) throw new Error(`boom ${slug}`);
 		if (cmd === 'gh' && args[0] === 'api') return rulesRaw ?? JSON.stringify(rules);
-		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision });
+		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision, autoMergeRequest: autoMerge });
 		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') return remoteBranch ? `${remoteBranch}\t${args[2]}\n` : '';
 		if (cmd === 'git' && args[0] === 'rev-list') return typeof behind === 'string' ? behind : `${behind}\n`;
 		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n`).join('');
@@ -890,4 +890,62 @@ test('main：程式碼區塊裡的禁字照樣掃（原字串與正規化後）�
 	}
 	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '```html\n<div>a</div>\n```\n' } });
 	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+});
+
+// ---------- auto-merge 補開 ----------
+
+const openSame = [botPr({ number: 31, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA }) }, 'my-post')];
+const runEnsure = async (opts) => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: openSame, ...opts });
+	const out = [];
+	const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	return { code, out: out.join('\n'), calls, merges: mergeCalls(calls), pushed: calls.some((c) => c.args[0] === 'push') };
+};
+
+test('補開 auto-merge：第一輪 reviewDecision 空值→不開且 exit 1（日誌不含 slug）；第二輪 REVIEW_REQUIRED→開', async () => {
+	const r1 = await runEnsure({ decision: null });
+	assert.equal(r1.code, 1);
+	assert.equal(r1.merges.length, 0);
+	assert.ok(!r1.out.includes('my-post'));
+	assert.match(r1.out, /步驟失敗/);
+	const r2 = await runEnsure({ decision: 'REVIEW_REQUIRED' });
+	assert.equal(r2.code, 0, r2.out);
+	assert.deepEqual(r2.merges.map((c) => c.args.join(' ')), ['pr merge --auto --rebase 31']);
+	assert.ok(!r2.pushed, '只補開 auto-merge，不重推');
+});
+test('補開 auto-merge：已開過不重複呼叫；APPROVED 也開；CHANGES_REQUESTED 不開、exit 0；其他值不開、exit 1', async () => {
+	const done = await runEnsure({ decision: 'REVIEW_REQUIRED', autoMerge: { mergeMethod: 'REBASE' } });
+	assert.equal(done.code, 0);
+	assert.equal(done.merges.length, 0);
+	const approved = await runEnsure({ decision: 'APPROVED' });
+	assert.equal(approved.code, 0);
+	assert.equal(approved.merges.length, 1);
+	const changes = await runEnsure({ decision: 'CHANGES_REQUESTED' });
+	assert.equal(changes.code, 0);
+	assert.equal(changes.merges.length, 0);
+	for (const decision of ['', 'WHATEVER']) {
+		const r = await runEnsure({ decision });
+		assert.equal(r.code, 1, String(decision));
+		assert.equal(r.merges.length, 0);
+	}
+	const readFail = await runEnsure({ failOn: /^gh pr view/ });
+	assert.equal(readFail.code, 1);
+	assert.equal(readFail.merges.length, 0);
+});
+test('補開 auto-merge：ruleset 沒過＝整輪不動（也不補開）；MERGED／CLOSED 的同 sha PR 不補開', async () => {
+	const r = await runEnsure({ rules: [] });
+	assert.equal(r.code, 1);
+	assert.equal(r.merges.length, 0);
+	assert.ok(!r.calls.some((c) => c.cmd === 'gh' && c.args[1] === 'view'));
+	for (const state of ['MERGED', 'CLOSED']) {
+		const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [botPr({ number: 32, state, body: markerOf({ slug: 'my-post', sha: SHA }) }, 'my-post')] });
+		assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
+		assert.ok(!calls.some((c) => c.cmd === 'gh' && (c.args[1] === 'view' || c.args[1] === 'merge')));
+	}
+});
+test('補開 auto-merge：fork 的同 sha OPEN PR 不補開', async () => {
+	const forged = [botPr({ number: 33, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA }), isCrossRepository: true }, 'my-post')];
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: forged });
+	await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	assert.deepEqual(mergeCalls(calls).map((c) => c.args[c.args.length - 1]), [URL7], '只對自己新開的');
 });

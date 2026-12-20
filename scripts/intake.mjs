@@ -514,6 +514,34 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 	}
 	return failed ? 1 : 0;
 
+	/**
+	 * 確保 auto-merge：已開過就不重複呼叫；reviewDecision 是 REVIEW_REQUIRED（或 allowApproved 時的 APPROVED）才開；
+	 * CHANGES_REQUESTED 不開、不算失敗（只限補開路徑；剛推完的 PR 出現它仍當失敗，維持原斷言）；其他（含讀不到、空值）丟 StepError 讓整體 exit 1。日誌不含 slug。
+	 * gh 在 PR 已可合併時會把 --auto 當成立刻合併，所以這個狀態檢查不能省。
+	 */
+	function ensureAutoMerge(target, { allowApproved }) {
+		let v = null;
+		try {
+			v = JSON.parse(run('gh', ['pr', 'view', target, '--json', 'reviewDecision,autoMergeRequest'], { cwd: siteDir, env: base }));
+		} catch {
+			// 讀不到＝狀態不明
+		}
+		if (v && v.autoMergeRequest) return 'already';
+		const decision = v ? v.reviewDecision : null;
+		if (decision === 'CHANGES_REQUESTED' && allowApproved) {
+			log('略過：站長要求修改，不開 auto-merge');
+			return 'changes';
+		}
+		if (decision !== 'REVIEW_REQUIRED' && !(allowApproved && decision === 'APPROVED')) throw new StepError('PR 審查狀態不明或不在等待審查，沒有開 auto-merge');
+		try {
+			run('gh', ['pr', 'merge', '--auto', '--rebase', target], { cwd: siteDir, env: base });
+			return 'enabled';
+		} catch {
+			log('警告：沒能啟用 auto-merge（repo 可能還沒開 Allow auto-merge）');
+			return 'failed';
+		}
+	}
+
 	async function step(name, fn) {
 		try {
 			return await fn();
@@ -544,6 +572,11 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 				return Number(c);
 			});
 			if (behind > 0) d = { action: 'update', number: d.number, rebuild: true };
+		}
+		if (d.action === 'skip' && d.open) {
+			// 補開 auto-merge：本 App 開的、同 sha、仍 OPEN 的 PR（上一輪可能因 reviewDecision 還沒算好而沒開）。
+			// 站長已核准（APPROVED）也開；CHANGES_REQUESTED 不開也不算失敗；空值／其他值＝失敗（exit 1），下一輪再試。
+			await step('補開 auto-merge', () => ensureAutoMerge(String(d.number), { allowApproved: true }));
 		}
 		if (d.action === 'skip') {
 			log(`略過 ${tag}：這份草稿已有 PR`);
@@ -635,19 +668,8 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 				target = await step('開 PR', () => run('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', `文章：${safeTitle(title)}`, '--body', body], { cwd: siteDir, env: base }).trim().split(/\s+/).pop());
 			}
 			log(`${d.action === 'update' ? '已更新' : '已開'} PR：${slug} ${target}`);
-			// 🔴 開 auto-merge 前再驗一次：PR 必須是「等待審查」。gh 在 PR 已可合併時會把 --auto 當成立刻合併。
-			let decision = null;
-			try {
-				decision = JSON.parse(run('gh', ['pr', 'view', target, '--json', 'reviewDecision'], { cwd: siteDir, env: base })).reviewDecision;
-			} catch {
-				// 讀不到＝不是 REVIEW_REQUIRED
-			}
-			if (decision !== 'REVIEW_REQUIRED') throw new StepError('PR 不在等待審查狀態，沒有開 auto-merge');
-			try {
-				run('gh', ['pr', 'merge', '--auto', '--rebase', target], { cwd: siteDir, env: base });
-			} catch {
-				log(`警告：沒能啟用 auto-merge（repo 可能還沒開 Allow auto-merge）：${tag}`);
-			}
+			// 🔴 開 auto-merge 前再驗一次：剛推完的 PR 必須是「等待審查」（核准應已被撤銷）。
+			ensureAutoMerge(target, { allowApproved: false });
 			return 'pr';
 		} finally {
 			cleanup();
