@@ -149,6 +149,42 @@ export function titleOf(md) {
 	return t ? t[1].replace(/^['"]|['"]$/g, '').trim() : '';
 }
 
+/**
+ * 🔴 審查規則驗證（每輪最前段、任何推送／開 PR 之前）。
+ * 輸入：GET /repos/{owner}/{repo}/rules/branches/main 的回傳文字（只回「生效中」的規則，公開 repo 可匿名讀；
+ * 實測 microsoft/vscode、github/docs 的回傳形狀）。形狀是陣列，元素 {type, parameters, ruleset_id, ...}；
+ * type === 'pull_request' 的 parameters 欄位名（官方文件與實測一致）：
+ *   required_approving_review_count（數字）、require_code_owner_review、dismiss_stale_reviews_on_push、require_last_push_approval（布林）。
+ * 可能同時有多條 pull_request 規則（組織層＋repo 層）：GitHub 對每個欄位取最嚴，所以這裡用「數字取最大、布林任一為真」彙整。
+ * 任何一項不成立、格式看不懂、不是陣列、沒有 pull_request 規則 → ok:false（fail-closed）。
+ * 看不到的事：ruleset 的 bypass actors（端點不回），要站長自己確認沒有把 App 或自己加進去。
+ */
+export function checkReviewRules(text) {
+	let rules;
+	try {
+		rules = JSON.parse(String(text));
+	} catch {
+		return { ok: false };
+	}
+	if (!Array.isArray(rules)) return { ok: false };
+	let count = 0;
+	let owner = false;
+	let dismiss = false;
+	let last = false;
+	let seen = false;
+	for (const r of rules) {
+		if (!r || typeof r !== 'object' || r.type !== 'pull_request') continue;
+		const p = r.parameters;
+		if (!p || typeof p !== 'object') return { ok: false };
+		seen = true;
+		if (typeof p.required_approving_review_count === 'number') count = Math.max(count, p.required_approving_review_count);
+		if (p.require_code_owner_review === true) owner = true;
+		if (p.dismiss_stale_reviews_on_push === true) dismiss = true;
+		if (p.require_last_push_approval === true) last = true;
+	}
+	return { ok: seen && count >= 1 && owner && dismiss && last };
+}
+
 export function slugTag(slug) {
 	return createHash('sha256').update(slug).digest('hex').slice(0, 8);
 }
@@ -199,6 +235,7 @@ async function defaultMeta() {
 	return res.json();
 }
 
+const RULES_NOT_READY = '審查規則未就緒（需要 branch ruleset：核准數、Code Owners、推新內容撤銷核准、最新推送需他人核准）：整輪不取稿';
 const REQUIRED = ['DRAFTS_DEPLOY_KEY', 'GH_TOKEN', 'BLOG_DENYLIST', 'APP_SLUG', 'APP_USER_ID'];
 
 export async function main({ run = defaultRun, env = process.env, log = (m) => console.log(m), fetchMeta = defaultMeta, siteDir = process.cwd(), pkgDir = ROOT } = {}) {
@@ -218,14 +255,25 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 	}
 
 	const botName = `${env.APP_SLUG}[bot]`;
-	const botMail = `${env.APP_USER_ID}+${env.APP_SLUG}[bot]@users.noreply.github.com`;
-	const work = mkdtempSync(join(tmpdir(), 'intake-'));
-	const keyFile = join(work, 'key');
-	const knownHosts = join(work, 'known_hosts');
 	// 子行程環境：不帶私鑰；禁字清單只給掃描那一步
 	const base = { ...env };
 	delete base.DRAFTS_DEPLOY_KEY;
 	delete base.BLOG_DENYLIST;
+
+	// 🔴 沒設好審查規則就整輪不動（不推、不開 PR、不 fetch 草稿）：固定一行日誌，不含任何 slug
+	try {
+		const repo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(env.GITHUB_REPOSITORY || '') ? env.GITHUB_REPOSITORY : '{owner}/{repo}';
+		const verdict = checkReviewRules(run('gh', ['api', `repos/${repo}/rules/branches/main?per_page=100`], { cwd: siteDir, env: base }));
+		if (!verdict.ok) throw new Error('rules');
+	} catch {
+		log(RULES_NOT_READY);
+		return 1;
+	}
+
+	const botMail = `${env.APP_USER_ID}+${env.APP_SLUG}[bot]@users.noreply.github.com`;
+	const work = mkdtempSync(join(tmpdir(), 'intake-'));
+	const keyFile = join(work, 'key');
+	const knownHosts = join(work, 'known_hosts');
 	const sshEnv = {
 		...base,
 		GIT_SSH_COMMAND: `ssh -i ${keyFile} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${knownHosts}`,
@@ -392,6 +440,14 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 				target = await step('開 PR', () => run('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', `文章：${title}`, '--body', body], { cwd: siteDir, env: base }).trim().split(/\s+/).pop());
 			}
 			log(`${d.action === 'update' ? '已更新' : '已開'} PR：${slug} ${target}`);
+			// 🔴 開 auto-merge 前再驗一次：PR 必須是「等待審查」。gh 在 PR 已可合併時會把 --auto 當成立刻合併。
+			let decision = null;
+			try {
+				decision = JSON.parse(run('gh', ['pr', 'view', target, '--json', 'reviewDecision'], { cwd: siteDir, env: base })).reviewDecision;
+			} catch {
+				// 讀不到＝不是 REVIEW_REQUIRED
+			}
+			if (decision !== 'REVIEW_REQUIRED') throw new StepError('PR 不在等待審查狀態，沒有開 auto-merge');
 			try {
 				run('gh', ['pr', 'merge', '--auto', '--rebase', target], { cwd: siteDir, env: base });
 			} catch {

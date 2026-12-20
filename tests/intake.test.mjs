@@ -1,14 +1,14 @@
 // node --test tests/*.test.mjs
 // 取稿送審的單元測試：純函式、拒收日誌不洩 slug、EXIF 去除，以及用注入的假執行器跑一遍 main 的 create 路徑。
 // 詞條與權杖一律用自造假值。
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
+import { checkReviewRules, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -140,12 +140,19 @@ const BASE_ENV = { DRAFTS_DEPLOY_KEY: KEY, GH_TOKEN: TOKEN, BLOG_DENYLIST: 'zzba
 const META = async () => ({ ssh_keys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE'] });
 
 /** 組一個假 run：remoteFiles 是 posts/<slug>/ 底下的 {檔名: 內容}；prs 是 gh pr list 的回傳 */
-function fakeRun({ slug, files, prs = [], failOn = null }) {
+const GOOD_RULES = [
+	{ type: 'deletion', ruleset_id: 1 },
+	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
+];
+const withRule = (patch) => [{ type: 'pull_request', parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
+function fakeRun({ slug, files, prs = [], failOn = null, rules = GOOD_RULES, rulesRaw = null, decision = 'REVIEW_REQUIRED' }) {
 	const calls = [];
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
 		const line = `${cmd} ${args.join(' ')}`;
 		if (failOn && failOn.test(line)) throw new Error(`boom ${slug}`);
+		if (cmd === 'gh' && args[0] === 'api') return rulesRaw ?? JSON.stringify(rules);
+		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision });
 		if (cmd === 'git' && args[0] === 'ls-remote') return `${SHA}\trefs/heads/review/${slug}\n`;
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return JSON.stringify(prs);
 		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(files).map((n) => `100644 blob ${'c'.repeat(40)}\tposts/${slug}/${n}\0`).join('');
@@ -160,7 +167,16 @@ function fakeRun({ slug, files, prs = [], failOn = null }) {
 	};
 	return { run, calls };
 }
-const newSite = () => mkdtempSync(join(tmpdir(), 'intake-site-'));
+// 只清自己這輪建的暫存目錄
+const madeDirs = [];
+const newSite = () => {
+	const d = mkdtempSync(join(tmpdir(), 'intake-site-'));
+	madeDirs.push(d);
+	return d;
+};
+after(() => {
+	for (const d of madeDirs) rmSync(d, { recursive: true, force: true });
+});
 const cmdLine = (c) => `${c.cmd} ${c.args.join(' ')}`;
 
 test('main create 路徑：force-with-lease、auto-merge、引數裡沒有權杖與私鑰、最後清掉暫存', async () => {
@@ -263,4 +279,76 @@ test('缺環境變數＝退出碼 2；禁字清單空＝2', async () => {
 	delete noKey.DRAFTS_DEPLOY_KEY;
 	assert.equal(await main({ run, env: noKey, log: () => {}, fetchMeta: META, siteDir: newSite() }), 2);
 	assert.equal(await main({ run, env: { ...BASE_ENV, BLOG_DENYLIST: '# 只有註解' }, log: () => {}, fetchMeta: META, siteDir: newSite() }), 2);
+});
+
+// ---------- 🔴 審查規則（必修 A）----------
+
+test('checkReviewRules：四項齊備才通過；缺任一項、格式怪、沒有 pull_request 規則都不通過', () => {
+	const ok = (v) => checkReviewRules(JSON.stringify(v)).ok;
+	assert.equal(ok(GOOD_RULES), true);
+	assert.equal(ok(withRule({ required_approving_review_count: 0 })), false);
+	assert.equal(ok(withRule({ required_approving_review_count: '1' })), false);
+	assert.equal(ok(withRule({ require_code_owner_review: false })), false);
+	assert.equal(ok(withRule({ dismiss_stale_reviews_on_push: false })), false);
+	assert.equal(ok(withRule({ require_last_push_approval: false })), false);
+	assert.equal(ok(withRule({ require_last_push_approval: 'true' })), false);
+	assert.equal(ok([]), false);
+	assert.equal(ok([{ type: 'pull_request' }]), false);
+	assert.equal(ok({ message: 'Not Found' }), false);
+	assert.equal(ok(null), false);
+	assert.equal(checkReviewRules('不是 JSON').ok, false);
+	assert.equal(checkReviewRules('').ok, false);
+	// 多條 pull_request 規則：彙整取最嚴（組織層補一部分、repo 層補另一部分）
+	const split = [
+		{ type: 'pull_request', parameters: { required_approving_review_count: 1, require_code_owner_review: true } },
+		{ type: 'pull_request', parameters: { required_approving_review_count: 0, dismiss_stale_reviews_on_push: true, require_last_push_approval: true } },
+	];
+	assert.equal(ok(split), true);
+});
+
+test('main：審查規則四項各缺一、端點失敗、回傳看不懂 → 整輪不推送、不開 PR、不 fetch 草稿，exit 1，固定日誌且不含 slug', async () => {
+	const slug = 'secret-slug-name';
+	const bad = [
+		{ rules: withRule({ required_approving_review_count: 0 }) },
+		{ rules: withRule({ require_code_owner_review: false }) },
+		{ rules: withRule({ dismiss_stale_reviews_on_push: false }) },
+		{ rules: withRule({ require_last_push_approval: false }) },
+		{ rules: [] },
+		{ rulesRaw: '<html>登入頁</html>' },
+		{ failOn: /^gh api/ },
+	];
+	for (const c of bad) {
+		const { run, calls } = fakeRun({ slug, files: { 'index.md': FM }, ...c });
+		const out = [];
+		const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+		assert.equal(code, 1, JSON.stringify(c));
+		assert.equal(out.length, 1);
+		assert.match(out[0], /^審查規則未就緒/);
+		assert.ok(!out.join('\n').includes(slug));
+		const lines = calls.map(cmdLine);
+		for (const banned of [/ push /, /^gh pr (create|edit|merge)/, /ls-remote/, /^git fetch/, /^gh auth/]) assert.ok(!lines.some((l) => banned.test(l)), JSON.stringify(c) + ' ' + banned);
+	}
+});
+
+test('main：審查規則檢查是每輪第一個動作，且打的是 rules/branches/main', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	await main({ run, env: { ...BASE_ENV, GITHUB_REPOSITORY: 'boy2537341/boy2537341.github.io' }, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	assert.deepEqual(calls[0].args, ['api', 'repos/boy2537341/boy2537341.github.io/rules/branches/main?per_page=100']);
+	assert.equal(calls[0].cmd, 'gh');
+});
+
+test('main：開 PR 後 reviewDecision 不是 REVIEW_REQUIRED → 不呼叫 gh pr merge、exit 1', async () => {
+	for (const decision of ['APPROVED', null, '', 'CHANGES_REQUESTED']) {
+		const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, decision });
+		const out = [];
+		const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+		assert.equal(code, 1, String(decision));
+		assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'pr' && c.args[1] === 'merge'), String(decision));
+		assert.ok(out.some((m) => m.startsWith('步驟失敗')));
+	}
+	// gh pr view 本身失敗也一樣
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, failOn: /^gh pr view/ });
+	const code = await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	assert.equal(code, 1);
+	assert.ok(!calls.some((c) => c.args[1] === 'merge'));
 });
