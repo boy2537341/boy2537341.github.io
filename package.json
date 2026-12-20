@@ -13,6 +13,7 @@
     "check": "astro check",
     "check:sensitive": "node scripts/check-sensitive.mjs",
     "check:links": "node scripts/check-links.mjs",
+    "test:unit": "node --test tests/*.test.mjs",
     "test:layout": "playwright test",
     "verify": "npm run check:sensitive && npm run check && npm run build && npm run check:links && npm run test:layout"
   },
