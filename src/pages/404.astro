@@ -1,4 +1,5 @@
 ---
+import Mascot from '../components/Mascot.astro';
 import Page from '../layouts/Page.astro';
 ---
 
@@ -10,9 +11,25 @@ import Page from '../layouts/Page.astro';
 		</svg>
 	</h1>
 	<p>網址可能打錯了，或文章已經搬家。回<a href="/">首頁</a>、看<a href="/blog/">全部文章</a>，或按頁尾的「抽一篇舊的」碰碰運氣。</p>
+	<div class="stand">
+		<Mascot character="m5" size={96} foot={-3} interactive />
+		<Mascot character="p2" size={60} foot={-2} interactive buddy class="nb" />
+	</div>
 </Page>
+<script>
+	import '../scripts/kid.ts';
+</script>
 
 <style>
+	.stand {
+		display: flex;
+		align-items: flex-end;
+		gap: 6px;
+		max-width: 260px;
+		padding: 0 6px;
+		margin-top: 2rem;
+		border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--bg));
+	}
 	.gone {
 		position: relative;
 		display: inline-block;

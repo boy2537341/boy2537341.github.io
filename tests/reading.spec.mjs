@@ -182,29 +182,26 @@ test('「三句話看懂」有 summary 時剛好 3 句', async ({ page }) => {
 	await expect(page.locator('.tldr li')).toHaveCount(3);
 });
 
-test('小管家：hi／happy／night 在首頁畫得出來（night 只在夜間模式可見）', async ({ page }) => {
+test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁線上的小人三種模式都在', async ({ page }) => {
 	await page.goto('/');
-	await setMode(page, 'paper');
-	for (const mood of ['hi', 'happy']) {
-		const box = await page.locator(`svg.mascot[data-mood="${mood}"]`).first().boundingBox();
-		expect(box.width, mood).toBeGreaterThan(20);
-		expect(box.height, mood).toBeGreaterThan(20);
+	for (const m of MODES) {
+		await setMode(page, m);
+		const box = await page.locator('header .mascot').boundingBox();
+		expect(box.width, m).toBeGreaterThan(20);
+		expect(box.height, m).toBeGreaterThan(20);
+		const lb = await page.locator('.line .kfig:visible').count();
+		expect(lb, m).toBe(5);
 	}
-	await expect(page.locator('.hero svg[data-mood="night"]')).toBeHidden();
-	await setMode(page, 'night');
-	const nb = await page.locator('.hero svg[data-mood="night"]').boundingBox();
-	expect(nb.width).toBeGreaterThan(100);
-	await expect(page.locator('.hero svg[data-mood="happy"]')).toBeHidden();
-	// 頁首、色塊上的小管家都是裝飾（旁邊已有名字或文字）：螢幕閱讀器略過，頁首連結的名稱只有名字
-	const deco = await page.locator('header svg.mascot, .hero svg.mascot').evaluateAll((els) => els.map((e) => [e.getAttribute('aria-hidden'), e.getAttribute('role'), e.getAttribute('aria-label')]));
-	expect(deco.length).toBeGreaterThanOrEqual(3);
-	for (const d of deco) expect(d).toEqual(['true', null, null]);
+	// 頁首的小圖是裝飾（旁邊已有名字）：螢幕閱讀器略過，頁首連結的名稱只有名字
+	const deco = await page.locator('header .mascot').evaluateAll((els) => els.map((e) => [e.getAttribute('aria-hidden'), e.getAttribute('role'), e.getAttribute('aria-label')]));
+	expect(deco).toEqual([['true', null, null]]);
 	await expect(page.locator('header a.name, header a.logo, header a[href="/"]').first()).toHaveAccessibleName('駱忠宇');
 });
 
-test('文章結尾有小管家 happy', async ({ page }) => {
+test('文章結尾有一個站著的角色（一顆按鈕，點了才揮手）', async ({ page }) => {
 	await page.goto(POST);
-	await expect(page.locator('.end svg.mascot[data-mood="happy"]')).toBeVisible();
+	await expect(page.locator('.end button.kfig')).toHaveCount(1);
+	await expect(page.locator('.end button.kfig')).toBeVisible();
 });
 
 test('架構總覽圖跟著閱讀模式換色：三種模式下底色各不相同、都不是寫死的白底，字對底對比 ≥4.5', async ({ page }) => {

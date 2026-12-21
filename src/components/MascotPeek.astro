@@ -1,0 +1,28 @@
+---
+// 卡片右上角探頭的人（只在桌機）：放在卡片外側上緣（不在 <a> 裡面），露出上半身、下半身被卡片上緣遮住；點了躲下去再出來。
+// 它的範圍（只有 show 那麼高）整個在卡片連結上方，不會蓋到連結。
+import { PEEK } from '../data/mascots';
+import Fig from './Fig.astro';
+---
+
+<div class="peek" style={`height:${PEEK.show}px`}>
+	<Fig id={PEEK.id} h={PEEK.h} foot={0} />
+</div>
+<style>
+	.peek {
+		position: absolute;
+		right: 18px;
+		bottom: 100%;
+		overflow: hidden;
+		z-index: 1;
+	}
+	.peek :global(.kfig) {
+		margin: 0;
+		display: block;
+	}
+	@media (max-width: 760px) {
+		.peek {
+			display: none;
+		}
+	}
+</style>

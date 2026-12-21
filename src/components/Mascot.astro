@@ -1,66 +1,62 @@
 ---
-// 吉祥物「小管家」：外型取自 NAS 機殼——兩顆燈當眼睛、領結代表「管家」、天線上一片小葉子。
-// 四種表情：hi 打招呼（首頁、頁首）、happy 完成（文章結尾）、think 提醒（補充框）、night 夜間（夜間模式的首頁色塊）。
-// 配色走模式變數；SVG 內容照設計稿的 mascot(mood)。
-export type Mood = 'hi' | 'happy' | 'think' | 'night';
-
+// 吉祥物：家裡小朋友畫的人（預設是揮手的人）。不墊底、直接放；夜間模式換夜間版的圖（global.css 的 img.kd／img.kn），不套濾鏡。
+// 介面沿用舊版（mood／size／label／decorative／class）：mood 已沒有對應的表情，收了但忽略，免得既有呼叫壞掉。
+// character 選角色（src/data/mascots.ts 的 id；沒給＝預設角色）。
+// interactive＝站在頁面上的可點小人（文章結尾、404）：真按鈕、點了才動（互動在 src/scripts/kid.ts，用它的頁面自己引入），size 是它的顯示高度。
+import { DEFAULT_CHARACTER, getMascot } from '../data/mascots';
+import Fig from './Fig.astro';
 interface Props {
-	mood?: Mood;
+	/** 舊介面保留，忽略 */
+	mood?: string;
 	size?: number;
-	/** 替代文字；沒給就用預設 */
+	/** 替代文字／按鈕朗讀文字；沒給就用角色預設 */
 	label?: string;
-	/** 純裝飾（旁邊已有文字說明同一件事）：螢幕閱讀器略過，不唸替代文字 */
+	/** 純裝飾（旁邊已有文字說明同一件事）：螢幕閱讀器略過 */
 	decorative?: boolean;
 	class?: string;
+	character?: string;
+	interactive?: boolean;
+	/** 首屏的圖不要 lazy */
+	eager?: boolean;
+	/** 腳底位移 px（interactive 用） */
+	foot?: number;
+	/** 點了讓旁邊一位跟著點頭（interactive 用） */
+	buddy?: boolean;
 }
-const { mood = 'hi', size = 220, label, decorative = false, class: className } = Astro.props;
-
-const eyes = {
-	hi: '<circle cx="80" cy="92" r="8" fill="var(--acc2)"/><circle cx="120" cy="92" r="8" fill="var(--acc2)"/>',
-	happy: '<path d="M71 94q9-10 18 0M111 94q9-10 18 0" stroke="var(--acc2)" stroke-width="6" fill="none" stroke-linecap="round"/>',
-	think: '<circle cx="80" cy="92" r="8" fill="var(--acc2)"/><rect x="112" y="88" width="16" height="6" rx="3" fill="var(--acc2)"/>',
-	night: '<path d="M71 92h18M111 92h18" stroke="var(--acc2)" stroke-width="6" stroke-linecap="round"/>',
-}[mood];
-const mouth =
-	mood === 'think'
-		? '<path d="M90 116h20" stroke="#3b3326" stroke-width="4" stroke-linecap="round"/>'
-		: '<path d="M88 112q12 10 24 0" stroke="#3b3326" stroke-width="4" fill="none" stroke-linecap="round"/>';
-const extra = {
-	hi: '<path d="M168 120q16-14 14-34" stroke="#cfc3ad" stroke-width="12" fill="none" stroke-linecap="round"/>',
-	happy: '<path d="M60 40l4 8 8 2-8 3-4 8-3-8-8-3 8-2z" fill="var(--acc2)"/>',
-	think: '<circle cx="164" cy="48" r="6" fill="#fff8"/><circle cx="178" cy="30" r="9" fill="#fff8"/>',
-	night: '<path d="M168 40a14 14 0 1 0 10 24 12 12 0 1 1-10-24z" fill="var(--acc2)"/>',
-}[mood];
-const names = { hi: '打招呼', happy: '開心', think: '思考', night: '夜間' };
-const inner = `<ellipse cx="100" cy="198" rx="62" ry="8" fill="#0003"/>
- <path d="M100 46V26" stroke="#3b3326" stroke-width="4" stroke-linecap="round"/>
- <path d="M100 28c-2-12 6-20 18-20-1 12-8 19-18 20z" fill="#7cc48a"/>
- <rect x="40" y="44" width="120" height="146" rx="26" fill="#f2e6cf"/>
- <rect x="40" y="44" width="120" height="146" rx="26" fill="none" stroke="#3b3326" stroke-width="4"/>
- <path d="M150 60v112q0 14-14 14H64" stroke="#d9c9aa" stroke-width="8" fill="none" stroke-linecap="round"/>
- <rect x="56" y="66" width="88" height="64" rx="16" fill="#2a2620"/>
- ${eyes}${mouth}
- <circle cx="62" cy="114" r="6" fill="#f2a7a0" opacity=".7"/><circle cx="138" cy="114" r="6" fill="#f2a7a0" opacity=".7"/>
- <path d="M84 144l16 8 16-8v18l-16-8-16 8z" fill="var(--acc)"/><circle cx="100" cy="153" r="4" fill="var(--acc2)"/>
- <rect x="62" y="172" width="34" height="5" rx="2.5" fill="#cbb995"/><rect x="104" y="172" width="34" height="5" rx="2.5" fill="#cbb995"/>
- ${extra}`;
+const { size = 44, label, decorative = false, class: className, character = DEFAULT_CHARACTER, interactive = false, eager = false, foot = -2, buddy = false } = Astro.props;
+const c = getMascot(character);
+const name = label ?? c.label;
+const loading = eager ? 'eager' : 'lazy';
 ---
 
-<svg
-	class:list={['mascot', className]}
-	data-mood={mood}
-	viewBox="0 0 200 210"
-	width={size}
-	height={Math.round((size * 210) / 200)}
-	role={decorative ? undefined : 'img'}
-	aria-label={decorative ? undefined : (label ?? `小管家吉祥物（${names[mood]}）`)}
-	aria-hidden={decorative ? 'true' : undefined}
-	set:html={inner}
-/>
+{
+	interactive ? (
+		<Fig id={c.id} h={size} foot={foot} buddy={buddy} label={name} eager={eager} class={className} />
+	) : (
+		<span class:list={['mascot', 'stk', className]} role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : name} aria-hidden={decorative ? 'true' : undefined} data-mascot={c.id} style={`--s:${size}px`}>
+			<img class="kd" src={c.src} width={c.w} height={c.h} alt="" loading={loading} decoding="async" draggable="false" />
+			{c.night && <img class="kn" src={c.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" />}
+		</span>
+	)
+}
 <style>
-	.mascot {
-		display: block;
+	.stk {
+		display: grid;
+		place-items: center;
+		flex: none;
+		box-sizing: border-box;
+		width: var(--s);
+		height: var(--s);
 		max-width: 100%;
-		height: auto;
+		margin: 0;
+		padding: 0;
+	}
+	.stk img {
+		width: auto;
+		height: 100%;
+		max-width: 100%;
+		object-fit: contain;
+		pointer-events: none;
+		user-select: none;
 	}
 </style>

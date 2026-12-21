@@ -381,3 +381,124 @@ pre span[style*='#6A737D'],
 pre span[style*='#6a737d'] {
 	color: #9aa5b1 !important;
 }
+
+/* 小人（家裡小朋友的畫）：白天圖 .kd、夜間圖 .kn；夜間模式只換圖檔，不套濾鏡、不加底框。
+   夜間圖是 loading=lazy，display:none 時瀏覽器不會下載 */
+img.kd {
+	display: block;
+}
+img.kn {
+	display: none;
+}
+:root[data-read='night'] img.kd {
+	display: none;
+}
+:root[data-read='night'] img.kn {
+	display: block;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-read]) img.kd {
+		display: none;
+	}
+	:root:not([data-read]) img.kn {
+		display: block;
+	}
+}
+/* 站在線上的小人：真按鈕；點擊範圍用 ::before 的透明墊撐到 ≥44px（不撐大圖）。定位在外層、動畫只動內層 .in */
+.kfig {
+	position: relative;
+	display: block;
+	flex: none;
+	margin: 0 0 var(--foot, 0px) 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: var(--ink);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.kfig::before {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: max(100%, 44px);
+	height: max(100%, 44px);
+	transform: translate(-50%, -50%);
+}
+.kfig .in {
+	display: block;
+	transform-origin: 50% 100%;
+}
+.kfig img {
+	width: auto;
+	height: var(--h);
+	pointer-events: none;
+	user-select: none;
+}
+.kfig:focus-visible {
+	outline: 3px solid var(--acc-text);
+	outline-offset: 3px;
+	border-radius: 8px;
+}
+@media (max-width: 760px) {
+	.line .kfig img {
+		height: var(--hm, var(--h));
+	}
+	.line .kfig.d-only {
+		display: none;
+	}
+}
+/* 分格動畫（steps(1, end)，每一格停住、不補間）：點了才加類別，播完 kid.ts 拿掉 */
+.kfig.go .in {
+	animation: kjump 0.54s steps(1, end);
+}
+.kfig.nod .in {
+	animation: ksway 0.9s steps(1, end);
+}
+.kfig.hi .in {
+	animation: kwave 0.8s steps(1, end);
+}
+.kfig.duck .in {
+	animation: kduck 1.6s steps(1, end);
+}
+@keyframes kjump {
+	0% { transform: none; }
+	16.6% { transform: rotate(-2deg); }
+	33.3% { transform: translateY(-5%) rotate(-3deg); }
+	50% { transform: translateY(-8%) rotate(1deg); }
+	66.6% { transform: translateY(-5%) rotate(3deg); }
+	83.3% { transform: rotate(1deg) scale(1.02, 0.98); }
+	100% { transform: none; }
+}
+@keyframes ksway {
+	0% { transform: none; }
+	16% { transform: rotate(2deg); }
+	33% { transform: rotate(3deg); }
+	50% { transform: none; }
+	66% { transform: rotate(-2deg); }
+	83% { transform: rotate(-1deg); }
+	100% { transform: none; }
+}
+@keyframes kwave {
+	0% { transform: none; }
+	25% { transform: rotate(-5deg); }
+	50% { transform: rotate(4deg); }
+	75% { transform: rotate(-4deg); }
+	100% { transform: none; }
+}
+@keyframes kduck {
+	0% { transform: none; }
+	12% { transform: translateY(30%); }
+	24% { transform: translateY(70%); }
+	62% { transform: translateY(70%); }
+	74% { transform: translateY(45%); }
+	86% { transform: translateY(15%); }
+	100% { transform: none; }
+}
+@media (max-width: 760px) {
+	.gal .kfig img {
+		height: var(--hm, var(--h));
+	}
+}
