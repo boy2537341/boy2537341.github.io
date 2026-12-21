@@ -263,7 +263,8 @@ import data from '../data/architecture-data.json';
 		.arch-story .as-fig {
 			display: block;
 			position: sticky;
-			top: 10px;
+			/* 全站頁首在寬螢幕固定在上方（約 57px）：圖要停在頁首下面，階段切換鈕才不會被蓋住 */
+			top: 66px;
 		}
 		.arch-story .as-figbar {
 			display: flex;
