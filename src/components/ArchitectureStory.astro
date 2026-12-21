@@ -689,7 +689,9 @@ import data from '../data/architecture-data.json';
 				const list = lanes[g].sort((x, y) => x.bias - y.bias);
 				const step = list.length > 1 ? Math.min(6, (hi - lo) / (list.length - 1)) : 0;
 				const x0 = (lo + hi) / 2 - (step * (list.length - 1)) / 2;
-				list.forEach((p, i) => (lx[g + '|' + p.key] = Math.round((x0 + i * step) * 2) / 2));
+				// 取到半個像素，再夾回範圍內：四捨五入不能把線擠到離區塊太近
+				const snap = (v) => Math.min(Math.floor(hi * 2) / 2, Math.max(Math.ceil(lo * 2) / 2, Math.round(v * 2) / 2));
+				list.forEach((p, i) => (lx[g + '|' + p.key] = snap(x0 + i * step)));
 			});
 			// 通道：跨得遠的走最上面
 			const ty = {};
