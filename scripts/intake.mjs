@@ -46,6 +46,8 @@ const SHA_RE = /^[0-9a-f]{40}$/;
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp']);
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// known_hosts 只收 GitHub 官方 /meta 會回的三種主機金鑰種類（明列，不用 ssh-* 通配：ssh-dss 等早已淘汰的種類一律丟掉）；金鑰本體只准 base64 字元、無空白無尾巴
+export const HOST_KEY_RE = /^(?:ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) [A-Za-z0-9+/=]+$/;
 
 // ---------- 純函式（供測試） ----------
 
@@ -585,7 +587,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 					meta = await fetchMeta({});
 				}
 			}
-			keys = (meta.ssh_keys || []).filter((k) => /^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$/.test(k));
+			keys = (meta.ssh_keys || []).filter((k) => HOST_KEY_RE.test(k));
 			if (!keys.length) throw new Error('no-keys');
 		} catch {
 			log('步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）');
