@@ -10,11 +10,12 @@ import { join } from 'node:path';
 // 設定檔裡拿不到內容集合，直接讀文章開頭那幾行。
 function postDates() {
 	const base = 'src/content/blog';
+	/** @type {Record<string, string>} */
 	const out = {};
 	if (!existsSync(base)) return out;
-	const read = (f, id) => {
+	const read = (/** @type {string} */ f, /** @type {string} */ id) => {
 		const fm = (readFileSync(f, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || '';
-		const pick = (k) => (fm.match(new RegExp('^' + k + ':\\s*[\'"]?(\\d{4}-\\d{2}-\\d{2}[^\'"\\s]*)', 'm')) || [])[1];
+		const pick = (/** @type {string} */ k) => (fm.match(new RegExp('^' + k + ':\\s*[\'"]?(\\d{4}-\\d{2}-\\d{2}[^\'"\\s]*)', 'm')) || [])[1];
 		const d = new Date(pick('updatedDate') || pick('pubDate') || '');
 		if (!Number.isNaN(d.valueOf())) out['/blog/' + id + '/'] = d.toISOString();
 	};
