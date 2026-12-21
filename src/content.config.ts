@@ -18,8 +18,8 @@ const blog = defineCollection({
 			// 選填：這篇的結論是哪一種（看到聽到一個做法→跟 AI 討論→導入／其實已經有、只差顆粒度／不做）。沒填就不顯示。
 			conclusion: z.enum(['adopt', 'have', 'skip']).optional(),
 			// 選填：作者本人的一句事後心得（只能是他自己的話，AI 不代寫）。沒填就不顯示。
-			// 選填：所屬系列（id 見 src/data/series.ts；目前只有 trunk）。沒填就不顯示系列 chip 與卡片圖示。
-			series: z.enum(['trunk']).optional(),
+			// 選填：所屬系列（id 見 src/data/series.ts；目前有 trunk、life）。沒填就不顯示系列 chip 與卡片圖示。
+			series: z.enum(['trunk', 'life']).optional(),
 			// 選填：「三句話看懂」，剛好三句。沒填就整塊不出現。（另一張卡會用同一個欄位產 llms.txt，欄位名與型別不要改）
 			summary: z.array(z.string().min(1)).length(3).optional(),
 			afterthought: z.string().min(1).optional(),
