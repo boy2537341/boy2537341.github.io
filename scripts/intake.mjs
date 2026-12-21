@@ -446,7 +446,7 @@ export function imageMagicOk(buf) {
  * 這樣不依賴本機有沒有追蹤參照：遠端已有 publish/<slug>（被退回但沒刪的舊 PR、或落後 main 要重建）也不會卡死；
  * 若問完到推之間遠端又變了，lease 會讓推送失敗（不蓋掉別人的東西）。
  */
-export function pushWithLease(run, { cwd, env, branch }) {
+export function pushWithLease(run, { cwd, env, branch, src = branch }) {
 	const ref = `refs/heads/${branch}`;
 	const out = String(run('git', ['ls-remote', 'origin', ref], { cwd, env }));
 	const line = out.split(/\r?\n/).find((l) => l.trim());
@@ -456,7 +456,7 @@ export function pushWithLease(run, { cwd, env, branch }) {
 		if (!m || m[2] !== ref) throw new Error('ls-remote');
 		expect = m[1];
 	}
-	run('git', ['push', `--force-with-lease=${ref}:${expect}`, 'origin', `${branch}:${branch}`], { cwd, env });
+	run('git', ['push', `--force-with-lease=${ref}:${expect}`, 'origin', `${src}:${src === branch ? branch : ref}`], { cwd, env }); // src 預設＝branch（取稿原行為）；app-pr 傳 sha，目的地要寫全名
 }
 
 /** 圖片重新編碼去掉 EXIF／XMP；格式與副檔名要對得上，否則丟錯。 */
