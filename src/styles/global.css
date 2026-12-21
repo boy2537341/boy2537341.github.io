@@ -497,3 +497,8 @@ img.kn {
 	86% { transform: translateY(15%); }
 	100% { transform: none; }
 }
+@media (max-width: 760px) {
+	.gal .kfig img {
+		height: var(--hm, var(--h));
+	}
+}

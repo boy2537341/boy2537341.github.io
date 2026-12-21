@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { CREDIT, DEFAULT_CHARACTER, FAMILIES, HOME_LINE, HOME_SCENE, MASCOTS, ORIGINS, PEEK, getMascot, sceneLayers } from '../src/data/mascots.ts';
+import { CHARACTERS_PATH, CREDIT, CREDIT_LINK, GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, sectionScale, DEFAULT_CHARACTER, FAMILIES, HOME_LINE, HOME_SCENE, MASCOTS, ORIGINS, PEEK, getMascot, sceneLayers } from '../src/data/mascots.ts';
 
 const file = (src) => fileURLToPath(new URL('../public' + src, import.meta.url));
 
 test('每個角色的圖檔存在、寬高與實際檔案相符；夜間圖存在且同尺寸', async () => {
-	assert.ok(MASCOTS.length >= 17);
+	assert.ok(MASCOTS.length >= 25);
 	for (const m of MASCOTS) {
 		assert.ok(m.src.startsWith('/mascot/') && m.src.endsWith('.webp'), `${m.id} 圖檔路徑`);
 		assert.ok(existsSync(file(m.src)), `${m.id} 圖檔不存在：${m.src}`);
@@ -41,7 +41,7 @@ test('站在線上的角色都有夜間圖；origin 分得出原作與仿作（�
 test('id 不重複、家族在已知清單內、每個角色都有 label', () => {
 	const ids = MASCOTS.map((m) => m.id);
 	assert.equal(new Set(ids).size, ids.length, 'id 重複');
-	assert.deepEqual([...FAMILIES].sort(), ['crayon', 'glitter']);
+	assert.deepEqual([...FAMILIES].sort(), ['bunny', 'crayon', 'glitter', 'whiteboard']);
 	for (const m of MASCOTS) {
 		assert.match(m.id, /^[A-Za-z][\w-]*$/, m.id);
 		assert.ok(FAMILIES.includes(m.family), `${m.id} 的家族 ${m.family}`);
@@ -99,4 +99,42 @@ test('整張畫場景資料仍在（獨立頁面之後用）：位置在畫內�
 		if (l.person) assert.ok((l.kind ?? 'fig') === 'fig', `${l.id} person 必須是 fig`);
 	}
 	assert.ok(layers.some((l) => l.person), '至少有一個人');
+});
+
+test('角色頁分區：五區順序固定、角色都存在且只出現一次、家族與分區相符、都有圖說與夜間圖、都是原作', () => {
+	assert.equal(GALLERY_INTRO, '這些角色都是家裡的小朋友畫的。點一下，他們會動。');
+	assert.deepEqual(GALLERY.map((s) => s.title), ['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '她的一張畫']);
+	assert.deepEqual(GALLERY.map((s) => s.ids?.length ?? 'scene'), [4, 6, 4, 3, 'scene']);
+	assert.equal(GALLERY.filter((s) => s.scene).length, 1);
+	assert.equal(GALLERY.at(-1).scene, true);
+	const all = GALLERY.flatMap((s) => s.ids ?? []);
+	assert.equal(new Set(all).size, all.length, '同一個角色放了兩次');
+	const fam = { crayon: 'crayon', glitter: 'glitter', whiteboard: 'whiteboard', bunny: 'bunny' };
+	for (const s of GALLERY.filter((s) => s.ids)) {
+		assert.ok(s.blurb.length > 0);
+		for (const id of s.ids) {
+			const m = getMascot(id);
+			assert.equal(m.id, id, id + ' 不存在');
+			assert.equal(m.family, fam[s.id], `${id} 家族`);
+			assert.ok(m.caption && m.night, `${id} 圖說或夜間圖`);
+			assert.equal(m.origin, 'kid', id + ' 是原作');
+		}
+	}
+});
+
+test('角色頁縮放：區內最高的剛好到上限、其他同一倍率；手機上限比桌機小', () => {
+	assert.ok(GALLERY_MAX_H.phone < GALLERY_MAX_H.desktop);
+	for (const s of GALLERY.filter((s) => s.ids)) {
+		const k = sectionScale(s.ids, GALLERY_MAX_H.desktop);
+		const tallest = Math.max(...s.ids.map((id) => getMascot(id).h * k));
+		assert.ok(Math.abs(tallest - GALLERY_MAX_H.desktop) < 0.01, s.id);
+	}
+});
+
+test('角色頁尾註記與入口：珍珠和酪梨（仿作）、頁尾連結文字在說明句裡、路徑是 /characters/', () => {
+	assert.deepEqual(GALLERY_NOTE.ids, ['p1', 'a1']);
+	for (const id of GALLERY_NOTE.ids) assert.equal(getMascot(id).origin, 'imitation');
+	assert.equal(GALLERY_NOTE.text, '珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
+	assert.ok(CREDIT.includes(CREDIT_LINK));
+	assert.equal(CHARACTERS_PATH, '/characters/');
 });

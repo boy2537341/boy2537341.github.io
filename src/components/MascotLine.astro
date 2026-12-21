@@ -1,7 +1,7 @@
 ---
 // 首頁：介紹文字下面那條線當地面，角色一個一個站在上面（站位全在 src/data/mascots.ts 的 HOME_LINE）。
 // 手機只留 desktopOnly 以外的角色、整群靠右，左邊留空白；地面線上留一段連續空白（gapAfter）。
-import { HOME_LINE } from '../data/mascots';
+import { CHARACTERS_PATH, HOME_LINE } from '../data/mascots';
 import Fig from './Fig.astro';
 ---
 
@@ -17,6 +17,7 @@ import Fig from './Fig.astro';
 				))
 			}
 		</div>
+		<p class="all"><a href={CHARACTERS_PATH}>看她全部的角色 →</a></p>
 	</div>
 </section>
 <script>
@@ -37,6 +38,19 @@ import Fig from './Fig.astro';
 		align-items: flex-end;
 		padding: 0 6px;
 		border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--bg));
+	}
+	.all {
+		margin: 0;
+		text-align: right;
+		font-size: 0.9rem;
+	}
+	.all a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--soft);
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.gap {
 		flex: 1 1 0;

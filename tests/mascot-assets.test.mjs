@@ -10,7 +10,7 @@ const list = (d) => readdirSync(d).filter((f) => f.endsWith('.webp')).map((f) =>
 const files = [...list(DIR), ...list(new URL('night/', DIR))];
 
 test('public/mascot（含 night/）的每張圖都沒有 EXIF／XMP／ICC', async () => {
-	assert.ok(files.length >= 26);
+	assert.ok(files.length >= 45);
 	for (const f of files) {
 		const m = await sharp(f).metadata();
 		assert.equal(m.exif, undefined, f + ' 有 EXIF');
@@ -31,8 +31,8 @@ test('首頁線上的小人（白天版）加起來在 340KB 內；夜間版不�
 	assert.ok(total <= 340 * 1024, '首頁多出 ' + total + ' 位元組');
 });
 
-test('每張白天圖都有同名的夜間圖，反過來也是', () => {
-	const scene = ['cloud', 'grass', 'house', 'balloonL', 'balloonR', 'orange', 'pink', 'green'];
+test('每張白天圖都有同名的夜間圖（整張畫的雲草房子氣球除外，它們留在自己的紙色卡片上），反過來也是', () => {
+	const scene = ['cloud', 'grass', 'house', 'balloonL', 'balloonR'];
 	const day = readdirSync(DIR).filter((f) => f.endsWith('.webp') && !scene.includes(f.replace('.webp', ''))).sort();
 	const night = readdirSync(new URL('night/', DIR)).filter((f) => f.endsWith('.webp')).sort();
 	assert.deepEqual(night, day);

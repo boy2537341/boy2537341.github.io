@@ -1,5 +1,5 @@
 ---
-// 首頁主視覺：家裡小朋友的畫，每一層是透明底的圖，由資料（src/data/mascots.ts）裡有 scenePos 的角色組成、照陣列順序疊在一張紙色卡片上。
+// 整張畫場景（全站唯一放整張畫的地方：/characters/ 的「她的一張畫」）：家裡小朋友的畫，每一層是透明底的圖，由資料（src/data/mascots.ts）裡有 scenePos 的角色組成、照陣列順序疊在一張紙色卡片上。
 // 人和房子是真的 <button>；氣球、雲、草是裝飾（alt=""）。互動在 src/scripts/kid.ts。
 import { HOME_SCENE, sceneLayers } from '../data/mascots';
 const scene = HOME_SCENE;
@@ -15,7 +15,7 @@ const layers = sceneLayers();
 				const kind = l.kind ?? 'fig';
 				const img = (
 					<span class="m">
-						<img src={l.src} width={l.w} height={l.h} alt="" decoding="async" draggable="false" />
+						<img src={l.src} width={l.w} height={l.h} alt="" loading="lazy" decoding="async" draggable="false" />
 					</span>
 				);
 				return kind === 'fig' ? (
@@ -118,7 +118,7 @@ const layers = sceneLayers();
 	figcaption {
 		margin-top: 8px;
 		font-size: 14px;
-		color: var(--heroInk);
+		color: var(--soft);
 		text-align: center;
 	}
 	/* 七格：上跳 5～8% 自身高度、轉 2～4°，落地那格最多 scale(1.02, .98)，不壓扁 */
