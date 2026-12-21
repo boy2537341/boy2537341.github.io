@@ -6,3 +6,5 @@ export const AUTHOR = '駱忠宇 Chung-Yu Luo';
 export const LINKEDIN_URL = 'https://www.linkedin.com/in/chungyuluo';
 export const CLAUDE_PROFILE_URL = 'https://claude.ai/u/chungyuluo';
 export const LANG = 'zh-Hant-TW';
+// Cloudflare Web Analytics 的站點代碼：本來就會出現在每一頁的原始碼裡，不是祕密。不用 cookie。
+export const CF_BEACON_TOKEN = '6a0beeabafc046d0a2f4ea4fb84a3bf3';
