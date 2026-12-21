@@ -110,7 +110,9 @@ const s = series ? SERIES[series] : undefined;
 					)
 				}
 				<div class="end">
-					<Mascot size={120} interactive label="揮手的人，點一下會再揮一次" />
+					<div class="stand">
+						<Mascot character="p1" size={72} foot={-2} interactive label="珍珠揮手，點一下會再揮一次" />
+					</div>
 				</div>
 			</article>
 			{
@@ -347,6 +349,13 @@ const s = series ? SERIES[series] : undefined;
 	}
 	.end {
 		margin: 2.5rem 0 0;
+	}
+	.stand {
+		display: flex;
+		align-items: flex-end;
+		width: 160px;
+		padding: 0 6px;
+		border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--bg));
 	}
 	.afterthought {
 		display: inline-flex;

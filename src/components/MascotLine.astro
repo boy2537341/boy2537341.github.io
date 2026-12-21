@@ -1,0 +1,50 @@
+---
+// 首頁：介紹文字下面那條線當地面，角色一個一個站在上面（站位全在 src/data/mascots.ts 的 HOME_LINE）。
+// 手機只留 desktopOnly 以外的角色、整群靠右，左邊留空白；地面線上留一段連續空白（gapAfter）。
+import { HOME_LINE } from '../data/mascots';
+import Fig from './Fig.astro';
+---
+
+<section class="stage" aria-label="站在線上的小人">
+	<div class="wrap">
+		<div class="line" data-line>
+			{
+				HOME_LINE.map((s) => (
+					<>
+						<Fig id={s.id} h={s.h} hm={s.hm} foot={s.foot} ml={s.ml} mr={s.mr} desktopOnly={s.desktopOnly} buddy={s.buddy} first={s.first} eager />
+						{s.gapAfter && <span class="gap" aria-hidden="true" />}
+					</>
+				))
+			}
+		</div>
+	</div>
+</section>
+<script>
+	import '../scripts/kid.ts';
+</script>
+<style>
+	.stage {
+		padding-top: clamp(16px, 3vw, 32px);
+	}
+	.wrap {
+		max-width: var(--wrap);
+		margin: 0 auto;
+		padding-inline: var(--gutter);
+	}
+	/* 地面＝這條線；每個人的 --foot 不同，不排成等高等距 */
+	.line {
+		display: flex;
+		align-items: flex-end;
+		padding: 0 6px;
+		border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--bg));
+	}
+	.gap {
+		flex: 1 1 0;
+		min-width: 24px;
+	}
+	@media (max-width: 760px) {
+		.line {
+			justify-content: flex-end;
+		}
+	}
+</style>

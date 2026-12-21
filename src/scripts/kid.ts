@@ -1,70 +1,89 @@
-// 小畫家互動（首頁整張畫、文章結尾揮手共用）：點了加上 .go 播一次動畫，animationend 拿掉。
-// prefers-reduced-motion: reduce 時：不播動畫、不起計時器、不建立任何 IntersectionObserver（不觀察捲動）；
-// 動畫播到一半切成 reduce 會把殘留的 .go 清掉。分頁不在前景時計時器停。
+export {};
+// 站在頁面上的小人（首頁那條線、卡片探頭、文章結尾、404）的互動。只有「點擊」才動，沒有任何閒置循環、hover、跟游標、捲動觸發。
+// 點了加上動畫類別（go／nod／hi／duck 其一），動畫（steps 分格）播完 animationend 拿掉。
+// 點珍珠或酪梨（data-buddy）：150ms 後旁邊一位跟著 nod。
+// 首頁載入約 1 秒後，只有 data-first 的那位（酪梨）揮一次：同一次瀏覽工作階段只揮一次（sessionStorage）、
+// 使用者已點過任何角色就取消、它不在可視範圍就跳過。
+// prefers-reduced-motion: reduce 時全部不動：不起任何計時器、不建 IntersectionObserver；播到一半切成 reduce 會清掉殘留的類別。
 const mq = matchMedia('(prefers-reduced-motion: reduce)');
-const play = (el: Element | null) => {
-	if (!el || mq.matches) return;
-	el.classList.remove('go');
-	void (el as HTMLElement).offsetWidth;
-	el.classList.add('go');
-};
-document.addEventListener('animationend', (e) => (e.target as Element).closest?.('.go')?.classList.remove('go'));
-const clearGo = () => document.querySelectorAll('.go').forEach((e) => e.classList.remove('go'));
+const CLS = ['go', 'nod', 'hi', 'duck'];
+const SEEN_KEY = 'kid-first-hi';
+let clicked = false;
+let autoTimer = 0;
+let io: IntersectionObserver | undefined;
 
-document.querySelectorAll<HTMLElement>('[data-kid-scene]').forEach((scene) => {
-	const all = (q: string) => [...scene.querySelectorAll<HTMLElement>(q)];
-	scene.addEventListener('click', (e) => {
-		const b = (e.target as Element).closest<HTMLElement>('[data-fig]');
-		if (!b) return;
-		play(b);
-		all('[data-bal]').forEach(play);
-	});
-	// 只有首頁這張畫會自己動：12～20 秒最多一個人；畫離開視窗、分頁在背景、reduced-motion 都不起計時器
-	let t = 0;
-	let seen = false;
-	let io: IntersectionObserver | undefined;
-	const stop = () => clearTimeout(t);
-	const start = () => {
-		stop();
-		if (mq.matches || document.hidden || !seen) return;
-		t = window.setTimeout(() => {
-			const p = all('[data-person]');
-			play(p[Math.floor(Math.random() * p.length)]);
-			start();
-		}, 12000 + Math.random() * 8000);
-	};
-	// reduce：不建觀察者（已建的拆掉）、停計時器、清掉殘留的動畫；沒 reduce 才建觀察者。
-	// 之後就算 visibilitychange 再叫 start()，擋住它的是 start() 裡的 mq.matches（seen 是舊值也一樣）
-	const sync = () => {
-		if (mq.matches) {
+const play = (el: Element | null, cls: string) => {
+	if (!el || mq.matches) return;
+	// 正在播的才先拿掉再重加（讓動畫重頭來）；沒在播就直接加
+	if (CLS.some((c) => el.classList.contains(c))) {
+		el.classList.remove(...CLS);
+		void (el as HTMLElement).offsetWidth;
+	}
+	el.classList.add(cls);
+};
+const clearAll = () => document.querySelectorAll('.kfig').forEach((e) => e.classList.remove(...CLS));
+const visible = (el: Element) => (el as HTMLElement).getClientRects().length > 0;
+
+document.addEventListener('animationend', (e) => (e.target as Element).closest?.('.kfig')?.classList.remove(...CLS));
+
+document.addEventListener(
+	'click',
+	(e) => {
+		const b = (e.target as Element).closest<HTMLElement>('.kfig');
+		if (!b || mq.matches) return;
+		clicked = true;
+		clearTimeout(autoTimer);
+		io?.disconnect();
+		io = undefined;
+		play(b, b.dataset.a || 'go');
+		if (b.dataset.buddy !== undefined) {
+			const n = [b.nextElementSibling, b.previousElementSibling].find((x) => x?.classList.contains('kfig') && visible(x)) ?? null;
+			if (n) window.setTimeout(() => play(n, 'nod'), 150);
+		}
+	},
+	true,
+);
+
+const sessionSeen = () => {
+	try {
+		return sessionStorage.getItem(SEEN_KEY) === '1';
+	} catch {
+		return false;
+	}
+};
+const markSeen = () => {
+	try {
+		sessionStorage.setItem(SEEN_KEY, '1');
+	} catch {
+		/* 沒有 sessionStorage 就算了：頂多每次進首頁揮一次 */
+	}
+};
+
+const first = document.querySelector<HTMLElement>('.kfig[data-first]');
+const arm = () => {
+	if (!first || mq.matches || sessionSeen() || clicked || autoTimer) return;
+	autoTimer = window.setTimeout(() => {
+		autoTimer = 0;
+		if (mq.matches || clicked || sessionSeen() || !('IntersectionObserver' in window)) return;
+		io = new IntersectionObserver((es) => {
 			io?.disconnect();
 			io = undefined;
-			stop();
-			clearGo();
-			return;
-		}
-		if (!io && 'IntersectionObserver' in window) {
-			io = new IntersectionObserver((es) => {
-				seen = es[es.length - 1].isIntersecting;
-				start();
-			});
-			io.observe(scene);
-		}
-		start();
-	};
-	document.addEventListener('visibilitychange', start);
-	mq.addEventListener('change', sync);
-	sync();
-});
+			if (mq.matches || clicked || !es.some((x) => x.isIntersecting)) return;
+			markSeen();
+			play(first, 'hi');
+		});
+		io.observe(first);
+	}, 1000);
+};
 
-document.querySelectorAll<HTMLElement>('[data-wave]').forEach((el) => {
-	el.addEventListener('click', () => play(el));
-	if (mq.matches || !('IntersectionObserver' in window)) return;
-	const io = new IntersectionObserver((es) => {
-		if (es.some((x) => x.isIntersecting)) {
-			play(el);
-			io.disconnect();
-		}
-	});
-	io.observe(el);
+// 切成 reduce：清掉殘留動畫、取消還沒開始的自動揮手、拆觀察者
+mq.addEventListener('change', () => {
+	if (mq.matches) {
+		clearAll();
+		clearTimeout(autoTimer);
+		autoTimer = 0;
+		io?.disconnect();
+		io = undefined;
+	} else arm();
 });
+arm();

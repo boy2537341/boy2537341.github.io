@@ -1,5 +1,6 @@
 ---
 // 頁尾：署名、LinkedIn、RSS，加上「抽一篇舊的」彩蛋（從鐵人賽連載抽；沒有 JavaScript 時按鈕不出現）。
+import { CREDIT } from '../data/mascots';
 import { IRONMAN } from '../data/ironman';
 import { AUTHOR, CLAUDE_PROFILE_URL, LINKEDIN_URL } from '../consts';
 const year = new Date().getFullYear();
@@ -17,6 +18,7 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day $
 		<a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude</a>
 		<a href="/rss.xml">RSS</a>
 	</div>
+	<p class="credit">{CREDIT}</p>
 	<script type="application/json" id="lucky-pool" set:html={JSON.stringify(pool)}></script>
 </footer>
 <script>
@@ -91,6 +93,10 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day $
 	}
 	#lucky-out:empty {
 		display: none;
+	}
+	.credit {
+		margin: 0;
+		font-size: 0.8rem;
 	}
 	.meta {
 		display: flex;

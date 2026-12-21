@@ -1,10 +1,12 @@
 ---
 import ConclusionMark from '../components/ConclusionMark.astro';
 import FormattedDate from '../components/FormattedDate.astro';
-import MascotScene from '../components/MascotScene.astro';
+import MascotLine from '../components/MascotLine.astro';
+import MascotPeek from '../components/MascotPeek.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import SeriesMap from '../components/SeriesMap.astro';
 import { SITE_DESCRIPTION } from '../consts';
+import { PEEK } from '../data/mascots';
 import { SERIES } from '../data/series';
 import Page from '../layouts/Page.astro';
 import { getPublishedPosts } from '../lib/posts';
@@ -27,11 +29,10 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 					<a class="btn ghost" href="/about/">關於我</a>
 				</p>
 			</div>
-			<div class="hm">
-				<MascotScene />
-			</div>
 		</div>
 	</section>
+
+	<MascotLine />
 
 	<section class="sec">
 		<div class="wrap">
@@ -41,9 +42,10 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 					<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
 				) : (
 					<div class="cards">
-						{latest.map((post) => {
+						{latest.map((post, i) => {
 							const s = post.data.series ? SERIES[post.data.series] : undefined;
 							return (
+								<div class="cell">
 								<a class="post" href={`/blog/${post.id}/`}>
 									<span class="cov" style={`--cover:${s?.cover ?? 'var(--acc)'}`}>
 										<SeriesIcon icon={s?.icon ?? 'book'} size={64} />
@@ -57,6 +59,8 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 										<h3>{post.data.title}</h3>
 									</span>
 								</a>
+								{i === PEEK.cardIndex && <MascotPeek />}
+								</div>
 							);
 						})}
 					</div>
@@ -109,12 +113,6 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		color: var(--heroInk);
 		padding-block: clamp(28px, 5vw, 64px);
 	}
-	.hero-in {
-		display: grid;
-		grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-		gap: 20px;
-		align-items: center;
-	}
 	.hero h1 {
 		margin: 0;
 		color: var(--heroInk);
@@ -153,10 +151,6 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 	.hero :focus-visible {
 		outline-color: var(--acc2);
 	}
-	.hm {
-		display: grid;
-		place-items: center;
-	}
 	.sec {
 		padding-block: clamp(20px, 3vw, 36px);
 	}
@@ -169,7 +163,13 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
 		gap: 16px;
 	}
+	.cell {
+		position: relative;
+		display: flex;
+	}
 	.post {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -229,13 +229,5 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		margin: 2px 0 0;
 		font-size: 14.5px;
 		line-height: 1.6;
-	}
-	@media (max-width: 760px) {
-		.hero-in {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.hm {
-			justify-items: start;
-		}
 	}
 </style>

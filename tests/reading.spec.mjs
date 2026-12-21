@@ -182,15 +182,15 @@ test('「三句話看懂」有 summary 時剛好 3 句', async ({ page }) => {
 	await expect(page.locator('.tldr li')).toHaveCount(3);
 });
 
-test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁整張畫不隨模式換', async ({ page }) => {
+test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁線上的小人三種模式都在', async ({ page }) => {
 	await page.goto('/');
 	for (const m of MODES) {
 		await setMode(page, m);
 		const box = await page.locator('header .mascot').boundingBox();
 		expect(box.width, m).toBeGreaterThan(20);
 		expect(box.height, m).toBeGreaterThan(20);
-		const sb = await page.locator('.hero .paper').boundingBox();
-		expect(sb.width, m).toBeGreaterThan(200);
+		const lb = await page.locator('.line .kfig:visible').count();
+		expect(lb, m).toBe(5);
 	}
 	// 頁首的小圖是裝飾（旁邊已有名字）：螢幕閱讀器略過，頁首連結的名稱只有名字
 	const deco = await page.locator('header .mascot').evaluateAll((els) => els.map((e) => [e.getAttribute('aria-hidden'), e.getAttribute('role'), e.getAttribute('aria-label')]));
@@ -198,9 +198,10 @@ test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺�
 	await expect(page.locator('header a.name, header a.logo, header a[href="/"]').first()).toHaveAccessibleName('駱忠宇');
 });
 
-test('文章結尾有會揮手的小畫家（一顆按鈕）', async ({ page }) => {
+test('文章結尾有一個站著的角色（一顆按鈕，點了才揮手）', async ({ page }) => {
 	await page.goto(POST);
-	await expect(page.locator('.end button.mascot[data-wave]')).toBeVisible();
+	await expect(page.locator('.end button.kfig')).toHaveCount(1);
+	await expect(page.locator('.end button.kfig')).toBeVisible();
 });
 
 test('架構總覽圖跟著閱讀模式換色：三種模式下底色各不相同、都不是寫死的白底，字對底對比 ≥4.5', async ({ page }) => {

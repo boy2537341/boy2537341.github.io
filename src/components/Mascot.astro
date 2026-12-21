@@ -1,9 +1,10 @@
 ---
-// 吉祥物：家裡小朋友畫的人（預設是第二張畫樓上揮手的那位）。不墊底、直接放，三種閱讀模式都看得清楚。
+// 吉祥物：家裡小朋友畫的人（預設是揮手的人）。不墊底、直接放；夜間模式換夜間版的圖（global.css 的 img.kd／img.kn），不套濾鏡。
 // 介面沿用舊版（mood／size／label／decorative／class）：mood 已沒有對應的表情，收了但忽略，免得既有呼叫壞掉。
-// character 選角色（src/data/mascots.ts 的 id，任一角色都行；沒給＝預設角色）；interactive＝文章結尾那種：捲到看得見揮一次、點了再揮（互動在 src/scripts/kid.ts，用它的頁面自己引入）。
-// 舊的向量版留在 MascotVector.astro（沒人用了，待清）。
+// character 選角色（src/data/mascots.ts 的 id；沒給＝預設角色）。
+// interactive＝站在頁面上的可點小人（文章結尾、404）：真按鈕、點了才動（互動在 src/scripts/kid.ts，用它的頁面自己引入），size 是它的顯示高度。
 import { DEFAULT_CHARACTER, getMascot } from '../data/mascots';
+import Fig from './Fig.astro';
 interface Props {
 	/** 舊介面保留，忽略 */
 	mood?: string;
@@ -17,8 +18,12 @@ interface Props {
 	interactive?: boolean;
 	/** 首屏的圖不要 lazy */
 	eager?: boolean;
+	/** 腳底位移 px（interactive 用） */
+	foot?: number;
+	/** 點了讓旁邊一位跟著點頭（interactive 用） */
+	buddy?: boolean;
 }
-const { size = 44, label, decorative = false, class: className, character = DEFAULT_CHARACTER, interactive = false, eager = false } = Astro.props;
+const { size = 44, label, decorative = false, class: className, character = DEFAULT_CHARACTER, interactive = false, eager = false, foot = -2, buddy = false } = Astro.props;
 const c = getMascot(character);
 const name = label ?? c.label;
 const loading = eager ? 'eager' : 'lazy';
@@ -26,17 +31,15 @@ const loading = eager ? 'eager' : 'lazy';
 
 {
 	interactive ? (
-		<button type="button" class:list={['mascot', 'stk', 'wv', className]} data-wave aria-label={name} data-mascot={c.id} style={`--s:${size}px`}>
-			<img src={c.src} width={c.w} height={c.h} alt="" loading={loading} decoding="async" draggable="false" />
-		</button>
+		<Fig id={c.id} h={size} foot={foot} buddy={buddy} label={name} eager={eager} class={className} />
 	) : (
 		<span class:list={['mascot', 'stk', className]} role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : name} aria-hidden={decorative ? 'true' : undefined} data-mascot={c.id} style={`--s:${size}px`}>
-			<img src={c.src} width={c.w} height={c.h} alt="" loading={loading} decoding="async" draggable="false" />
+			<img class="kd" src={c.src} width={c.w} height={c.h} alt="" loading={loading} decoding="async" draggable="false" />
+			{c.night && <img class="kn" src={c.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" />}
 		</span>
 	)
 }
 <style>
-	/* 不墊底：紙張、豆沙綠模式直接放；夜間看不清楚才會在 .stk 加降明度紙色底 */
 	.stk {
 		display: grid;
 		place-items: center;
@@ -49,50 +52,11 @@ const loading = eager ? 'eager' : 'lazy';
 		padding: 0;
 	}
 	.stk img {
-		display: block;
 		width: auto;
 		height: 100%;
 		max-width: 100%;
 		object-fit: contain;
 		pointer-events: none;
 		user-select: none;
-	}
-	button.wv {
-		background: none;
-		border: 0;
-		font: inherit;
-		cursor: pointer;
-		-webkit-tap-highlight-color: transparent;
-	}
-	button.wv:focus-visible {
-		outline: 3px solid var(--acc, #2f7d73);
-		outline-offset: 3px;
-	}
-	.wv img {
-		transform-origin: 50% 90%;
-	}
-	/* 紙偶：整身左右 3～5°，約 800ms，分格不補間 */
-	.wv.go img {
-		animation: kwave 0.8s steps(1, end);
-	}
-	@keyframes kwave {
-		0% {
-			transform: rotate(4deg);
-		}
-		20% {
-			transform: rotate(-4deg);
-		}
-		40% {
-			transform: rotate(5deg);
-		}
-		60% {
-			transform: rotate(-3deg);
-		}
-		80% {
-			transform: rotate(3deg);
-		}
-		100% {
-			transform: none;
-		}
 	}
 </style>
