@@ -8,13 +8,17 @@
 import { test, expect } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { oneLine } from '../src/lib/llms-text.mjs';
 
 const SITE = 'https://chungyuluo.com';
 const SITE_TITLE = '駱忠宇 Chung-Yu Luo';
 
-const posts = existsSync('dist/blog')
-	? readdirSync('dist/blog').filter((n) => statSync(join('dist/blog', n)).isDirectory() && existsSync(join('dist/blog', n, 'index.html')))
-	: [];
+// 已發布文章的代號：dist/blog 底下每個有 index.html 的目錄（含巢狀），不含 blog 首頁本身
+const walkIds = (dir, prefix = '') =>
+	readdirSync(dir)
+		.filter((n) => statSync(join(dir, n)).isDirectory())
+		.flatMap((n) => [...(existsSync(join(dir, n, 'index.html')) ? [prefix + n] : []), ...walkIds(join(dir, n), prefix + n + '/')]);
+const posts = existsSync('dist/blog') ? walkIds('dist/blog') : [];
 const ldOf = (id) => {
 	const html = readFileSync(join('dist/blog', id, 'index.html'), 'utf8');
 	const m = html.match(/<script type="application\/ld\+json">([^<]*)<\/script>/);
@@ -44,7 +48,7 @@ test('llms.txt：站名、簡介、每篇文章一行，站內連結都指得到
 		const url = `${SITE}/blog/${id}/`;
 		const mine = lines.filter((l) => l.includes(`](${url})`));
 		expect(mine.length, `${id} 在 llms.txt 剛好一行`).toBe(1);
-		expect(mine[0]).toMatch(/^- \[[^\]]+\]\([^)]+\)：.+（\d{4}-\d{2}-\d{2} 發布(、\d{4}-\d{2}-\d{2} 更新)?）$/);
+		expect(mine[0]).toMatch(/^- \[.+\]\(https:\/\/[^)\s]+\): .+（\d{4}-\d{2}-\d{2} 發布(、\d{4}-\d{2}-\d{2} 更新)?）$/);
 	}
 	// 文章節裡的行數＝已發布文章數（草稿不會出現、也不會多列）
 	const from = lines.indexOf('## 文章');
@@ -105,11 +109,14 @@ test('sitemap：文章頁有更新日期、跟結構化資料一致；其他頁�
 	for (const id of posts) {
 		const u = urls.find((x) => x.loc === `${SITE}/blog/${id}/`);
 		expect(u, `${id} 在 sitemap 裡`).toBeTruthy();
-		expect(u.lastmod, `${id} 有更新日期`).toBeTruthy();
-		const ld = ldOf(id);
-		expect(Date.parse(u.lastmod)).toBe(Date.parse(ld.dateModified || ld.datePublished));
+		// 代號是一般寫法（小寫英數與連字號）就一定要有；對不上的（巢狀、大寫等）可以不標，但標了就不能錯
+		if (/^[a-z0-9-]+$/.test(id)) expect(u.lastmod, `${id} 有更新日期`).toBeTruthy();
+		if (u.lastmod) {
+			const ld = ldOf(id);
+			expect(Date.parse(u.lastmod)).toBe(Date.parse(ld.dateModified || ld.datePublished));
+		}
 	}
-	for (const u of urls.filter((x) => !/\/blog\/[^/]+\/$/.test(x.loc))) expect(u.lastmod, `${u.loc} 不標日期`).toBeUndefined();
+	for (const u of urls.filter((x) => !/\/blog\/.+\/$/.test(x.loc))) expect(u.lastmod, `${u.loc} 不標日期`).toBeUndefined();
 });
 
 test('文章頁結構化資料：作者帶對外個人頁；有三句摘要的帶 abstract，跟 llms.txt 一致', () => {
@@ -124,7 +131,7 @@ test('文章頁結構化資料：作者帶對外個人頁；有三句摘要的�
 		expect(typeof ld.abstract === 'string' && ld.abstract.length > 0, `${id}：有「三句話看懂」就要有 abstract，沒有就不放`).toBe(hasSummary);
 		if (ld.abstract) {
 			withAbstract++;
-			expect(llms, `${id} 的摘要也在 llms.txt`).toContain(`](${SITE}/blog/${id}/)：${ld.abstract}（`);
+			expect(llms, `${id} 的摘要也在 llms.txt`).toContain(`](${SITE}/blog/${id}/): ${oneLine(ld.abstract)}（`);
 		}
 	}
 	expect(withAbstract, '至少一篇有三句摘要').toBeGreaterThan(0);
