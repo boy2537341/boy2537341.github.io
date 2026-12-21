@@ -8,3 +8,10 @@ export const CLAUDE_PROFILE_URL = 'https://claude.ai/u/chungyuluo';
 export const LANG = 'zh-Hant-TW';
 // Cloudflare Web Analytics 的站點代碼：本來就會出現在每一頁的原始碼裡，不是祕密。不用 cookie。
 export const CF_BEACON_TOKEN = '6a0beeabafc046d0a2f4ea4fb84a3bf3';
+
+// 三個獨立頁的說明文字：頁面的 description 與 llms.txt 的「其他頁面」共用這一份
+export const PAGE_DESC = {
+	about: '駱忠宇是誰，這個網站在記什麼。',
+	series: 'iThome 鐵人賽 30 天連載：在家裡 NAS 上架 AI 代理人的過程。',
+	works: '和 Claude 一起做、發布在 Claude 上的互動頁面。',
+} as const;

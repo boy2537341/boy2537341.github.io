@@ -1,12 +1,12 @@
 ---
-import { CLAUDE_PROFILE_URL } from '../consts';
+import { CLAUDE_PROFILE_URL, PAGE_DESC } from '../consts';
 import { WORKS } from '../data/works';
 import Page from '../layouts/Page.astro';
 
 const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
 ---
 
-<Page title="成品｜駱忠宇 Chung-Yu Luo" description="和 Claude 一起做、發布在 Claude 上的互動頁面。">
+<Page title="成品｜駱忠宇 Chung-Yu Luo" description={PAGE_DESC.works}>
 	<h1>成品</h1>
 	<p>和 Claude 一起做、發布在 Claude 上的互動頁面。點標題會開到 claude.ai，不用登入就能看。</p>
 
