@@ -1,0 +1,143 @@
+---
+// 小畫家的角色（/characters/）：家裡的小朋友畫的所有角色。像把畫一張張貼在牆上：留白多、沒有卡片陰影或徽章。
+// 分區與角色全由 src/data/mascots.ts 的 GALLERY／GALLERY_NOTE 決定；互動共用 src/scripts/kid.ts（點了才動，這一頁沒有任何自動動作）。
+import Fig from '../components/Fig.astro';
+import MascotScene from '../components/MascotScene.astro';
+import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, getMascot, sectionScale } from '../data/mascots';
+import Page from '../layouts/Page.astro';
+
+const sections = GALLERY.map((s, i) => {
+	const ids = s.ids ?? [];
+	const kd = ids.length ? sectionScale(ids, GALLERY_MAX_H.desktop) : 1;
+	const kp = ids.length ? sectionScale(ids, GALLERY_MAX_H.phone) : 1;
+	return {
+		...s,
+		first: i === 0,
+		figs: ids.map((id) => {
+			const m = getMascot(id);
+			return { id, caption: m.caption ?? m.label, h: Math.round(m.h * kd), hm: Math.round(m.h * kp) };
+		}),
+	};
+});
+const note = GALLERY_NOTE.ids.map((id) => ({ id, h: GALLERY_NOTE.h, hm: GALLERY_NOTE.h }));
+---
+
+<Page title="小畫家的角色｜駱忠宇 Chung-Yu Luo" description="家裡的小朋友畫的角色，一個一個放在這裡。" bare>
+	<div class="gal">
+		<h1>小畫家的角色</h1>
+		<p class="lead">{GALLERY_INTRO}</p>
+		{
+			sections.map((s) => (
+				<section class="grp" data-section={s.id} aria-labelledby={`h-${s.id}`}>
+					<h2 id={`h-${s.id}`}>{s.title}</h2>
+					<p class="blurb">{s.blurb}</p>
+					{s.scene ? (
+						<div class="scene">
+							<MascotScene />
+						</div>
+					) : (
+						<ul class="row">
+							{s.figs.map((f) => (
+								<li class="cell">
+									<div class="stand">
+										<Fig id={f.id} h={f.h} hm={f.hm} foot={-2} label={f.caption} eager={s.first} />
+									</div>
+									<span class="cap">{f.caption}</span>
+								</li>
+							))}
+						</ul>
+					)}
+				</section>
+			))
+		}
+		<p class="note" data-note>
+			<span class="minis">
+				{note.map((f) => <Fig id={f.id} h={f.h} hm={f.hm} foot={-2} />)}
+			</span>
+			<span>{GALLERY_NOTE.text}</span>
+		</p>
+	</div>
+</Page>
+<script>
+	import '../scripts/kid.ts';
+</script>
+
+<style>
+	.gal {
+		max-width: var(--wrap);
+		margin: 0 auto;
+		padding: 1.5rem var(--gutter) 4rem;
+	}
+	.lead {
+		margin: 0 0 2.4rem;
+		color: var(--soft);
+	}
+	.grp {
+		margin-top: 3rem;
+	}
+	.grp h2 {
+		margin: 0 0 0.2rem;
+		font-size: 1.3rem;
+	}
+	.blurb {
+		margin: 0 0 1.2rem;
+		color: var(--soft);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 1.6rem 1.8rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.cell {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	/* 地面：每個人腳下一小段線，同一排的腳底在同一條水平線上 */
+	.stand {
+		display: flex;
+		align-items: flex-end;
+		padding: 0 6px;
+		border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--bg));
+	}
+	/* 圖說固定留兩行高，同一排每格的腳底才會一樣高 */
+	.cap {
+		min-height: 2.9em;
+		max-width: 11em;
+		margin-top: 0.5rem;
+		font-size: 0.85rem;
+		line-height: 1.4;
+		color: var(--soft);
+		text-align: center;
+	}
+	.scene {
+		max-width: 760px;
+	}
+	.note {
+		display: flex;
+		align-items: flex-end;
+		gap: 1rem;
+		margin: 4rem 0 0;
+		padding-top: 1.2rem;
+		border-top: 1px solid var(--line);
+		font-size: 0.85rem;
+		color: var(--soft);
+	}
+	.minis {
+		display: flex;
+		align-items: flex-end;
+		gap: 4px;
+	}
+	@media (max-width: 760px) {
+		.row {
+			gap: 1.2rem 1rem;
+		}
+		.cap {
+			max-width: 8em;
+		}
+	}
+</style>

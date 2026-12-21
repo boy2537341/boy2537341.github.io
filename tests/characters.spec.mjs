@@ -1,0 +1,229 @@
+// 「小畫家的角色」頁（/characters/）：家裡的小朋友畫的所有角色，分區由 src/data/mascots.ts 的 GALLERY 決定。
+//   頁面存在、每區角色數與資料一致、每個角色是真按鈕有名稱有寬高、點了有動畫類別且播完清掉、
+//   載入後沒有任何自動動畫（不起計時器）、reduce 時全不動、夜間換 night 圖、390 寬不橫向捲動、入口連結點得到、進 sitemap。
+// 「不該動」一律立刻量（動作紀錄），不用會自動重試到動畫播完才過的斷言。
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, getMascot } from '../src/data/mascots.ts';
+import { freeze, hitRect, log, logInit, overlap, setMode, spy } from './helpers/mascot.mjs';
+
+const PATH = '/characters/';
+const MODES = ['paper', 'green', 'night'];
+const SECTIONS = GALLERY.filter((s) => s.ids);
+const CAP = (id) => getMascot(id).caption;
+const sceneGo = (page) => page.evaluate(() => document.querySelectorAll('[data-kid-scene] .go').length);
+
+test('頁面存在：標題、開頭一句、五個分區（小標與一句話照資料、順序固定）', async ({ page }) => {
+	const res = await page.goto(PATH);
+	expect(res.status()).toBe(200);
+	await expect(page).toHaveTitle(/小畫家的角色/);
+	await expect(page.locator('h1')).toHaveText('小畫家的角色');
+	await expect(page.locator('.lead')).toHaveText(GALLERY_INTRO);
+	expect(GALLERY_INTRO).toBe('這些角色都是家裡的小朋友畫的。點一下，他們會動。');
+	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '她的一張畫']);
+	expect(await page.locator('.grp .blurb').allTextContents()).toEqual(GALLERY.map((s) => s.blurb));
+});
+
+test('每一區的角色數與順序和資料檔一致；整張畫只在「她的一張畫」那一區', async ({ page }) => {
+	await page.goto(PATH);
+	for (const s of SECTIONS) {
+		const sec = page.locator(`[data-section="${s.id}"]`);
+		expect(await sec.locator('.kfig').evaluateAll((els) => els.map((e) => e.dataset.mascot)), s.id).toEqual(s.ids);
+		expect(await sec.locator('.cap').allTextContents(), s.id).toEqual(s.ids.map(CAP));
+	}
+	expect(await page.locator('.grp[data-section="scene"] [data-kid-scene]').count()).toBe(1);
+	expect(await page.locator('[data-kid-scene]').count(), '全頁只有一張整張畫').toBe(1);
+	expect(await page.locator('.kfig').count()).toBe(SECTIONS.reduce((a, s) => a + s.ids.length, 0) + GALLERY_NOTE.ids.length);
+});
+
+test('每個角色都是真按鈕、aria-label 是圖說、圖有 width／height 且 alt 為空；首區白天圖不 lazy、其餘 lazy；夜間圖都 lazy', async ({ page }) => {
+	await page.goto(PATH);
+	for (const s of SECTIONS) {
+		const r = await page.locator(`[data-section="${s.id}"] .kfig`).evaluateAll((els) => els.map((e) => ({ tag: e.tagName, label: e.getAttribute('aria-label'), imgs: [...e.querySelectorAll('img')].map((i) => ({ c: i.className, w: Number(i.getAttribute('width')), h: Number(i.getAttribute('height')), alt: i.getAttribute('alt'), lazy: i.loading, ok: i.className !== 'kd' || (i.complete && i.naturalWidth > 0) })) })));
+		expect(r.map((x) => x.label), s.id).toEqual(s.ids.map(CAP));
+		for (const x of r) {
+			expect(x.tag).toBe('BUTTON');
+			expect(x.imgs.length, x.label).toBe(2);
+			for (const i of x.imgs) {
+				expect(i.w > 0 && i.h > 0, `${x.label} 寬高`).toBe(true);
+				expect(i.alt).toBe('');
+				if (i.c === 'kn') expect(i.lazy).toBe('lazy');
+				else expect(i.lazy, `${s.id}:${x.label}`).toBe(s.id === 'crayon' ? 'eager' : 'lazy');
+			}
+		}
+	}
+	const eager = await page.locator('[data-section="crayon"] img.kd').evaluateAll((els) => els.every((i) => i.complete && i.naturalWidth > 0));
+	expect(eager, '首區白天圖載入成功').toBe(true);
+});
+
+test('點擊：有動畫類別、播完清掉；每個角色都試過', async ({ page }) => {
+	await logInit(page);
+	await page.goto(PATH);
+	const ids = SECTIONS.flatMap((s) => s.ids);
+	for (const id of ids) {
+		const b = page.locator(`.kfig[data-mascot="${id}"]`);
+		await b.scrollIntoViewIfNeeded();
+		await b.click();
+		const want = getMascot(id).anim ?? 'go';
+		expect(await b.evaluate((e, c) => e.classList.contains(c), want), `${id} 點了立刻有 ${want}`).toBe(true);
+		expect(await b.locator('.in').evaluate((e) => getComputedStyle(e).animationName), id).not.toBe('none');
+	}
+	expect((await log(page)).length, '每個角色一筆，沒有人被牽動').toBe(ids.length);
+	await expect(page.locator('.kfig.go, .kfig.nod, .kfig.hi')).toHaveCount(0, { timeout: 5000 });
+});
+
+test('整張畫那一區：點人會動、播完清掉（互動照舊）', async ({ page }) => {
+	await page.goto(PATH);
+	const b = page.getByRole('button', { name: '橘色的人' }).last();
+	await b.scrollIntoViewIfNeeded();
+	await b.click();
+	expect(await sceneGo(page)).toBeGreaterThanOrEqual(1);
+	await expect.poll(() => sceneGo(page), { timeout: 5000 }).toBe(0);
+});
+
+test('載入後沒有任何自動動畫：停住時鐘走兩分鐘也沒有動作、沒有 1 秒／150ms 計時器、不盯小人', async ({ page }) => {
+	await logInit(page);
+	await freeze(page);
+	await spy(page);
+	await page.goto(PATH);
+	await page.waitForTimeout(300);
+	await page.clock.runFor(120000);
+	await page.waitForTimeout(300);
+	expect(await log(page)).toEqual([]);
+	expect(await sceneGo(page), '整張畫也沒有閒置動作').toBe(0);
+	expect(await page.evaluate(() => window.__t.filter((d) => d === 150 || d === 1000 || (d >= 12000 && d <= 20000)))).toEqual([]);
+	expect(await page.evaluate(() => window.__io)).toBe(0);
+	expect(await page.evaluate(() => sessionStorage.getItem('kid-first-hi')), '這頁不揮手').toBe(null);
+});
+
+test('reduced-motion：點每一個都不動、無計時器、無觀察者、整張畫也不動', async ({ browser }) => {
+	const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } });
+	const page = await ctx.newPage();
+	await logInit(page);
+	await freeze(page);
+	await spy(page);
+	await page.goto(PATH);
+	for (const b of await page.locator('.kfig').all()) {
+		await b.scrollIntoViewIfNeeded();
+		await b.click();
+	}
+	await page.getByRole('button', { name: '橘色的人' }).last().click();
+	await page.clock.runFor(30000);
+	expect(await log(page)).toEqual([]);
+	expect(await sceneGo(page)).toBe(0);
+	expect(await page.evaluate(() => window.__t.filter((d) => d === 150 || d === 1000))).toEqual([]);
+	expect(await page.evaluate(() => window.__io)).toBe(0);
+	await ctx.close();
+});
+
+for (const m of MODES) {
+	test(`${m} 模式：顯示的角色圖${m === 'night' ? '是 night 版' : '是白天版'}、沒有濾鏡`, async ({ page }) => {
+		await page.addInitScript((m) => localStorage.setItem('readmode', m), m);
+		await page.goto(PATH);
+		await page.evaluate(() => document.querySelectorAll('img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }));
+		await page.waitForTimeout(800);
+		const r = await page.evaluate(() => [...document.querySelectorAll('.kfig img')].filter((i) => i.getClientRects().length).map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, f: getComputedStyle(i).filter })));
+		expect(r.length).toBe(SECTIONS.reduce((a, s) => a + s.ids.length, 0) + 2);
+		for (const i of r) {
+			expect(i.src.includes('/mascot/night/'), i.src).toBe(m === 'night');
+			expect(i.ok, i.src).toBe(true);
+			expect(i.f).toBe('none');
+		}
+	});
+}
+
+test('白天這一頁不下載 night 圖；切到夜間才下載', async ({ page }) => {
+	const night = [];
+	page.on('request', (rq) => rq.url().includes('/mascot/night/') && night.push(rq.url()));
+	await page.addInitScript(() => localStorage.setItem('readmode', 'paper'));
+	await page.goto(PATH, { waitUntil: 'networkidle' });
+	await page.evaluate(() => window.scrollTo(0, 99999));
+	await page.waitForTimeout(600);
+	expect(night).toEqual([]);
+	await setMode(page, 'night');
+	await expect.poll(() => night.length, { timeout: 5000 }).toBeGreaterThanOrEqual(4);
+});
+
+for (const [name, vw, max] of [['桌機', 1280, GALLERY_MAX_H.desktop], ['手機 390', 390, GALLERY_MAX_H.phone], ['手機 320', 320, GALLERY_MAX_H.phone]]) {
+	test(`${name}：不橫向捲動、單一角色高度 ≤${max}px、同一區同一個縮放倍率、腳底在自己那條線上`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto(PATH);
+		for (const m of MODES) {
+			await setMode(page, m);
+			const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+			expect(o.sw, m).toBeLessThanOrEqual(o.cw);
+		}
+		await setMode(page, 'paper'); // 量白天那張圖（夜間時它是 display:none）
+		for (const s of SECTIONS) {
+			const r = await page.locator(`[data-section="${s.id}"] .cell`).evaluateAll((cells) => cells.map((c) => {
+				const img = c.querySelector('img.kd').getBoundingClientRect();
+				const st = c.querySelector('.stand').getBoundingClientRect();
+				return { id: c.querySelector('.kfig').dataset.mascot, h: img.height, nat: Number(c.querySelector('img.kd').getAttribute('height')), feet: img.bottom - st.bottom, standBottom: st.bottom, standTop: st.top };
+			}));
+			for (const x of r) {
+				expect(x.h, `${s.id}:${x.id} 高度`).toBeLessThanOrEqual(max + 1);
+				expect(Math.abs(x.feet), `${s.id}:${x.id} 腳底`).toBeLessThanOrEqual(12);
+			}
+			const k = r.map((x) => x.h / x.nat);
+			expect(Math.max(...k) / Math.min(...k), `${s.id} 倍率一致`).toBeLessThan(1.02);
+			expect(Math.max(...r.map((x) => x.h)), `${s.id} 最高的剛好到上限`).toBeGreaterThanOrEqual(max - 2);
+			// 同一排（腳底線 y 差在 1px 內）的角色腳底確實同高：以排為單位數，至少有一排不只一人
+			const rows = new Map();
+			for (const x of r) { const key = Math.round(x.standBottom); rows.set(key, (rows.get(key) ?? 0) + 1); }
+			if (vw === 1280 && s.id === 'crayon') expect(rows.size, '蠟筆家族一排放得下，腳底在同一條線').toBe(1);
+		}
+	});
+}
+
+test('點擊範圍：每個角色 ≥44×44、彼此不蓋住（桌機與手機）', async ({ page }) => {
+	for (const vw of [1280, 390]) {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto(PATH);
+		const rects = [];
+		for (const b of await page.locator('.kfig').all()) rects.push(await hitRect(b));
+		for (const r of rects) expect(Math.min(r.w, r.h), `${vw}:${r.label}`).toBeGreaterThanOrEqual(44);
+		for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) expect(overlap(rects[i], rects[j]), `${vw}:${rects[i].label} 與 ${rects[j].label}`).toBe(false);
+	}
+});
+
+test('頁尾小字那一段：珍珠和酪梨的小圖明顯比原作小', async ({ page }) => {
+	await page.goto(PATH);
+	await expect(page.locator('[data-note]')).toContainText('珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
+	const m = await page.evaluate(() => {
+		const hs = (sel) => [...document.querySelectorAll(sel)].map((i) => i.getBoundingClientRect().height);
+		return { note: hs('[data-note] img.kd'), orig: hs('.row img.kd') };
+	});
+	expect(m.note.length).toBe(2);
+	expect(Math.max(...m.note)).toBeLessThan(Math.min(...m.orig) * 0.7);
+	expect(await page.locator('[data-note] .kfig').evaluateAll((els) => els.map((e) => e.dataset.mascot))).toEqual(GALLERY_NOTE.ids);
+});
+
+test('入口：首頁那條線附近有文字連結（桌機與手機都在、≥44px 高、點得到）；頁尾那句的「家裡的小朋友畫的」連過來；主導覽列沒有它', async ({ page }) => {
+	for (const vw of [1280, 390]) {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto('/');
+		const a = page.getByRole('link', { name: '看她全部的角色 →' });
+		await expect(a).toBeVisible();
+		expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
+		const line = await page.locator('.line').boundingBox();
+		const ab = await a.boundingBox();
+		expect(Math.abs(ab.y - (line.y + line.height)), '就在那條線下面').toBeLessThan(60);
+		await a.click();
+		await expect(page).toHaveURL(/\/characters\/$/);
+	}
+	for (const u of ['/', '/blog/ai-butler-architecture/', PATH]) {
+		await page.goto(u);
+		const f = page.locator('footer .credit a');
+		await expect(f).toHaveText('家裡的小朋友畫的');
+		await expect(f).toHaveAttribute('href', '/characters/');
+		expect(await page.locator('header a[href="/characters/"]').count(), `${u} 導覽列不放`).toBe(0);
+	}
+	await page.goto('/');
+	await page.locator('footer .credit a').click();
+	await expect(page).toHaveURL(/\/characters\/$/);
+});
+
+test('進 sitemap', async () => {
+	const xml = readFileSync('dist/sitemap-0.xml', 'utf8');
+	expect(xml).toContain('https://chungyuluo.com/characters/');
+});

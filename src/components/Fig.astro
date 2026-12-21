@@ -1,0 +1,34 @@
+---
+// 站在頁面上的小人（一個 <button>）：白天圖＋夜間圖兩張，夜間模式只顯示夜間那張（global.css 的 img.kd／img.kn），不用任何濾鏡。
+// 動畫只動內層 .in（定位在外層、動畫在內層，transform 不會蓋掉位置）；互動在 src/scripts/kid.ts。
+// 點擊範圍用 .fig::before 的透明墊撐到至少 44px，不撐大圖。
+import { getMascot } from '../data/mascots';
+interface Props {
+	id: string;
+	/** 桌機顯示高度 px */
+	h: number;
+	/** 手機顯示高度 px；沒給＝同 h */
+	hm?: number;
+	/** 腳底相對線的位移 px（負＝壓進線裡） */
+	foot?: number;
+	ml?: string;
+	mr?: string;
+	desktopOnly?: boolean;
+	buddy?: boolean;
+	first?: boolean;
+	/** 首屏的白天圖不要 lazy */
+	eager?: boolean;
+	label?: string;
+	class?: string;
+}
+const { id, h, hm, foot = 0, ml, mr, desktopOnly = false, buddy = false, first = false, eager = false, label, class: cls } = Astro.props;
+const c = getMascot(id);
+const style = [`--h:${h}px`, `--hm:${hm ?? h}px`, `--foot:${foot}px`, ml && `margin-left:${ml}`, mr && `margin-right:${mr}`].filter(Boolean).join(';');
+---
+
+<button type="button" class:list={['kfig', desktopOnly && 'd-only', cls]} data-mascot={c.id} data-origin={c.origin} data-a={c.anim ?? 'go'} data-buddy={buddy ? '' : undefined} data-first={first ? '' : undefined} aria-label={label ?? c.label} style={style}>
+	<span class="in">
+		<img class="kd" src={c.src} width={c.w} height={c.h} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" />
+		{c.night && <img class="kn" src={c.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" />}
+	</span>
+</button>
