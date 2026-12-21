@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main, defaultMeta, META_TIMEOUT_MS, META_RETRY_DELAY_MS } from '../scripts/intake.mjs';
+import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main, defaultMeta, META_TIMEOUT_MS, META_RETRY_DELAY_MS, HOST_KEY_RE } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -1339,4 +1339,46 @@ test('初始化：寫金鑰檔失敗＝exit 1、固定訊息不含金鑰、後�
 	assert.deepEqual(out, ['步驟失敗：初始化・寫金鑰檔與 known_hosts']);
 	assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'auth'));
 	assert.ok(!calls.some((c) => c.cmd === 'git' && c.args[0] === 'ls-remote'));
+});
+
+// ---------- 該補 A：known_hosts 只收三種官方金鑰種類 ----------
+
+/** 跑一輪 main，回傳 {code, out, hosts}：hosts 是第一次連草稿 repo 時 known_hosts 的內容（沒寫到就是 null） */
+async function runWithKeys(keys) {
+	let hosts = null;
+	const { run: inner } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const run = (cmd, args, opts = {}) => {
+		if (cmd === 'git' && args[0] === 'ls-remote' && hosts === null) hosts = readFileSync(/UserKnownHostsFile=(\S+)/.exec(opts.env.GIT_SSH_COMMAND)[1], 'utf8');
+		return inner(cmd, args, opts);
+	};
+	const out = [];
+	const code = await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: async () => ({ ssh_keys: keys }), retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT });
+	return { code, out, hosts };
+}
+
+test('A：known_hosts 明列三種官方種類（ed25519、ecdsa-nistp256、rsa）各自會收，順序照 meta', async () => {
+	const keys = ['ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE', 'ssh-rsa AAAAB3NzaC1yc2E='];
+	for (const k of keys) {
+		const r = await runWithKeys([k]);
+		assert.equal(r.code, 0, k);
+		assert.equal(r.hosts, `github.com ${k}\n`, k);
+	}
+	const all = await runWithKeys(keys);
+	assert.equal(all.hosts, keys.map((k) => `github.com ${k}`).join('\n') + '\n');
+});
+
+test('A：ssh-dss 與其他沒列名的種類一律丟掉；格式怪的（空種類、多空白、前綴、大小寫）也丟', async () => {
+	const good = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE';
+	const bad = ['ssh-dss AAAAB3NzaC1kc3MAAACBAP==', 'ecdsa-sha2-nistp384 AAAAE2VjZHNh', ['sk-ssh-ed25519', 'openssh.com AAAAGnNr'].join('@'), 'ssh-xmss AAAA', 'SSH-ED25519 AAAA', ' ssh-rsa AAAA', 'ssh-rsa  AAAA', 'ssh-rsa', 'ssh-rsa ', 'xssh-rsa AAAA', 'ssh-rsa AAAA #註解'];
+	const r = await runWithKeys([...bad, good]);
+	assert.equal(r.code, 0);
+	assert.equal(r.hosts, `github.com ${good}\n`);
+	for (const b of bad) assert.ok(!HOST_KEY_RE.test(b), b);
+});
+
+test('A：三種都沒有（只有 ssh-dss 與垃圾）＝取主機金鑰那段失敗，訊息指對的段落，後面不跑', async () => {
+	const r = await runWithKeys(['ssh-dss AAAAB3NzaC1kc3MAAACBAP==', 'garbage']);
+	assert.equal(r.code, 1);
+	assert.deepEqual(r.out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
+	assert.equal(r.hosts, null);
 });
