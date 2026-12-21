@@ -33,3 +33,13 @@ npm run verify
 ## 發布
 
 `main` 只能經 PR 合併，PR 要先通過「發布前檢查」。合併後自動部署到 GitHub Pages。
+
+### AI 助手準備的分支
+
+GitHub 不讓人核准自己開的 PR。AI 助手用我的帳號推上來的分支，改由專用的 GitHub App 代開 PR，我只要按核准：
+
+```sh
+gh workflow run app-pr.yml -f branch=<分支名> -f sha=<該分支目前的提交>
+```
+
+App 會把同一個提交推成 `app/<分支名>` 並開 PR；核准後自動以 rebase 合併。動到 `.github/` 的分支不走這條路，由我自己開 PR。
