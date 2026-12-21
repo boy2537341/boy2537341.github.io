@@ -27,6 +27,6 @@ if (body.includes('<ArchitectureStory')) {
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3).map((h) => ({ depth: h.depth, slug: h.slug, text: h.text }));
 ---
 
-<BlogPost {...post.data} toc={toc} readMinutes={readMinutes(chars)}>
+<BlogPost {...post.data} toc={toc} readMinutes={readMinutes(chars)} ogArticleId={post.id}>
 	<Content />
 </BlogPost>

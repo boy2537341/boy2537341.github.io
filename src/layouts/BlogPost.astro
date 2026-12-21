@@ -15,9 +15,11 @@ type Props = CollectionEntry<'blog'>['data'] & {
 	// 目錄（markdown 標題，建置時產生；有 JavaScript 時再把元件裡長出來的標題收進來）
 	toc?: { depth: number; slug: string; text: string }[];
 	readMinutes?: number;
+	// 文章代號（內容集合的 id）：給分享圖用
+	ogArticleId?: string;
 };
 
-const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, afterthought, series, summary, toc = [], readMinutes } = Astro.props;
+const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, afterthought, series, summary, toc = [], readMinutes, ogArticleId } = Astro.props;
 const s = series ? SERIES[series] : undefined;
 ---
 
@@ -32,6 +34,7 @@ const s = series ? SERIES[series] : undefined;
 			publishedTime={pubDate}
 			modifiedTime={updatedDate}
 			summary={summary}
+			ogArticleId={ogArticleId}
 		/>
 	</head>
 

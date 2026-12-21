@@ -9,6 +9,7 @@ import '@fontsource/zen-maru-gothic/700.css';
 import '../styles/global.css';
 import type { ImageMetadata } from 'astro';
 import { AUTHOR, CF_BEACON_TOKEN, LANG, LINKEDIN_URL, SITE_TITLE } from '../consts';
+import { autoOgPath, DEFAULT_OG_PATH, pickOgKind } from '../lib/og-pick.mjs';
 
 interface Props {
 	title: string;
@@ -16,6 +17,8 @@ interface Props {
 	image?: ImageMetadata;
 	// 分享卡片用的標題；沒給＝與 <title> 相同（文章頁 <title> 帶站名，分享卡片只放文章標題，站名另由 og:site_name 帶）
 	ogTitle?: string;
+	// 文章代號：沒有可用封面圖時，分享圖用建置時自動產的 /og/<代號>.png（src/pages/og/[...slug].png.js）
+	ogArticleId?: string;
 	// 文章頁給 publishedTime：og:type 改 article、加發布日期與結構化資料
 	publishedTime?: Date;
 	modifiedTime?: Date;
@@ -25,15 +28,18 @@ interface Props {
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
-const { title, description, image, publishedTime, modifiedTime, summary } = Astro.props;
+const { title, description, image, publishedTime, modifiedTime, summary, ogArticleId } = Astro.props;
 // 分享卡片標題：一般頁的 <title> 結尾帶「｜站名」，卡片上站名已由 og:site_name 顯示，這裡拿掉免得重複；首頁（標題就是站名）不動
 const ogTitle = Astro.props.ogTitle ?? (title.endsWith(`｜${SITE_TITLE}`) ? title.slice(0, -(SITE_TITLE.length + 1)) : title);
-// 分享圖：文章有 jpg／png 封面圖（heroImage）用它，否則用全站預設圖 public/og-default.png（1200×630，scripts/make-og-image.mjs 產生）。
-// webp、svg、gif 各平台收不收不一致（svg 都不收），一律退回預設圖
-const heroOk = image && ['jpg', 'jpeg', 'png'].includes(String(image.format).toLowerCase());
-const ogImage = heroOk
-	? { url: new URL(image.src, Astro.site), width: image.width, height: image.height, alt: ogTitle }
-	: { url: new URL('/og-default.png', Astro.site), width: 1200, height: 630, alt: `${SITE_TITLE}：以前只能用想的事，現在跟 AI 動手做就對了。` }   // 替代文字＝圖上的字;
+// 分享圖（選用規則在 src/lib/og-pick.mjs）：文章有 jpg／png 封面圖（heroImage）用它；沒有就用建置時依標題自動產的 /og/<代號>.png（1200×630）；
+// 非文章頁用全站預設圖 public/og-default.png（scripts/make-og-image.mjs 產生）。webp、svg、gif 各平台收不收不一致，不當分享圖。
+const ogKind = pickOgKind({ hero: image, articleId: ogArticleId });
+const ogImage =
+	ogKind === 'hero' && image
+		? { url: new URL(image.src, Astro.site), width: image.width, height: image.height, alt: ogTitle }
+		: ogKind === 'auto' && ogArticleId
+			? { url: new URL(autoOgPath(ogArticleId), Astro.site), width: 1200, height: 630, alt: ogTitle }
+			: { url: new URL(DEFAULT_OG_PATH, Astro.site), width: 1200, height: 630, alt: `${SITE_TITLE}：以前只能用想的事，現在跟 AI 動手做就對了。` }; // 替代文字＝圖上的字
 const isArticle = publishedTime instanceof Date;
 const aboutURL = new URL('/about/', Astro.site);
 // 文章頁的結構化資料（schema.org BlogPosting）：搜尋引擎與 AI 搜尋讀得到標題、日期、作者、三句摘要
