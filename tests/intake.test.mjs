@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:net';
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -1381,4 +1382,77 @@ test('A：三種都沒有（只有 ssh-dss 與垃圾）＝取主機金鑰那段�
 	assert.equal(r.code, 1);
 	assert.deepEqual(r.out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
 	assert.equal(r.hosts, null);
+});
+
+// ---------- 該補 B：逾時真的會觸發（本機假伺服器：接受連線但不回應） ----------
+
+/** 只綁 127.0.0.1、隨機埠；接受連線後不回任何東西。回傳 {url, close}；close 會砸掉所有連線再關伺服器 */
+async function startHangingServer() {
+	const sockets = new Set();
+	const server = createServer((sock) => {
+		sockets.add(sock);
+		sock.on('close', () => sockets.delete(sock));
+		sock.on('error', () => {});
+	});
+	await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+	return {
+		url: `http://127.0.0.1:${server.address().port}/meta`,
+		close: () => {
+			for (const s of sockets) s.destroy();
+			return new Promise((r) => server.close(r));
+		},
+	};
+}
+/** 量一次 defaultMeta 失敗花了多久；超過 capMs 還沒結束就記成 hung（不讓壞掉的實作把測試拖住） */
+async function timeMeta(url, timeoutMs, capMs) {
+	const t0 = performance.now();
+	let timer;
+	const cap = new Promise((r) => {
+		timer = setTimeout(() => r({ hung: true }), capMs);
+	});
+	const attempt = defaultMeta({ token: TOKEN }, fetch, { url, timeoutMs }).then(
+		() => ({ ok: true }),
+		(e) => ({ err: e }),
+	);
+	const res = await Promise.race([attempt, cap]);
+	clearTimeout(timer);
+	return { ...res, ms: performance.now() - t0 };
+}
+
+test('B：伺服器接受連線卻不回應 → defaultMeta 在逾時內丟 TimeoutError（不是永遠等、也不是立刻丟）', async () => {
+	const srv = await startHangingServer();
+	try {
+		const r = await timeMeta(srv.url, 300, 3000);
+		assert.ok(!r.hung, '逾時沒有觸發（signal 失效或逾時被放大）');
+		assert.ok(!r.ok);
+		assert.equal(r.err.name, 'TimeoutError');
+		assert.ok(r.ms >= 240, `逾時前就丟了（${r.ms}ms）`);
+		assert.ok(r.ms < 2500, `太慢才丟（${r.ms}ms）`);
+		assert.ok(!String(r.err.stack).includes(TOKEN));
+	} finally {
+		await srv.close();
+	}
+});
+
+test('B：三次嘗試（main 的重試）各自有獨立逾時，不共用同一個 signal', async () => {
+	const srv = await startHangingServer();
+	try {
+		const spans = [];
+		const fetchMeta = async (o) => {
+			const t0 = performance.now();
+			try {
+				return await Promise.race([defaultMeta(o, fetch, { url: srv.url, timeoutMs: 300 }), new Promise((_, rej) => setTimeout(() => rej(new Error('hung')), 2500).unref())]);
+			} finally {
+				spans.push(performance.now() - t0);
+			}
+		};
+		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
+		assert.equal(spans.length, 3);
+		for (const ms of spans) assert.ok(ms >= 240 && ms < 2000, `每次嘗試都該等滿自己的逾時：${spans.map(Math.round)}`);
+		assert.deepEqual(out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
+	} finally {
+		await srv.close();
+	}
 });
