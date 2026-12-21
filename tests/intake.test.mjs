@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1504,4 +1504,29 @@ test('C：預設路徑第三次前不再等（只等一次）；三次都失敗�
 	} finally {
 		mock.timers.reset();
 	}
+});
+
+// ---------- 該補 D：私鑰檔權限 0o600 ----------
+
+test('D：寫私鑰檔時帶 mode 0o600（known_hosts 不是祕密，沒有這個要求）——注入 writeFile 看參數，各平台都跑', async () => {
+	const writes = [];
+	const writeFile = (path, data, opts) => void writes.push({ path: String(path), data: String(data), opts });
+	const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, retryDelayMs: 0, writeFile, siteDir: newSite(), pkgDir: ROOT }), 0);
+	const keyWrite = writes.find((w) => w.data.includes('FAKEKEYBODY'));
+	assert.ok(keyWrite, '有寫私鑰檔');
+	assert.equal(keyWrite.opts?.mode, 0o600);
+	assert.ok(!writes.some((w) => w.data.includes('FAKEKEYBODY') && w !== keyWrite));
+});
+
+// Windows 沒有 POSIX 權限位元，這支只在非 win32 跑（CI 是 Linux）。只看 mode 位元，不依賴 EACCES：自架 runner 可能以 root 跑。
+test('D：真的寫出來的私鑰檔，權限位元恰為 0600（群組、其他人沒有任何權限）', { skip: process.platform === 'win32' }, async () => {
+	let mode = null;
+	const { run: inner } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+	const run = (cmd, args, opts = {}) => {
+		if (cmd === 'git' && args[0] === 'ls-remote' && mode === null) mode = statSync(/-i (\S+)/.exec(opts.env.GIT_SSH_COMMAND)[1]).mode & 0o777;
+		return inner(cmd, args, opts);
+	};
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(mode, 0o600);
 });
