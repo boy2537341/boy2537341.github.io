@@ -1,0 +1,59 @@
+name: App 代開 PR
+
+# 手動觸發：把 AI 在桌機推上來的分支（作者與最後推送者是站長本人，站長無法核准自己的 PR），
+# 由專用 GitHub App 原樣（同一個 sha）推成 app/<分支名> 並代開 PR；站長在手機核准後自動合併、deploy.yml 上線。
+# 程式碼一律取自 main（可信）；來源分支只當資料讀（git fetch 取物件），不 checkout、不建置、不執行。細節見 scripts/app-pr.mjs 檔頭。
+# 🔴 run 區塊不准出現 ${{ }}：所有值都經 env 傳入；祕密只放在需要它的那一步。
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: '來源分支名（post／fix／content／feat／chore／style 開頭，例：post/my-article）'
+        required: true
+        type: string
+      sha:
+        description: '該分支目前的提交（40 碼小寫十六進位）；現況不符就不動'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: app-pr
+  cancel-in-progress: false
+
+jobs:
+  app-pr:
+    name: App 代開 PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: 取稿
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 取得 App 權杖
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PUBLISH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUBLISH_APP_KEY }}
+          owner: boy2537341
+          repositories: boy2537341.github.io
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: 代開 PR
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: node scripts/app-pr.mjs
