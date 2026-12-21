@@ -168,6 +168,7 @@ test('stripImage：不是 jpeg／png／webp 的內容（例如 svg 改名）拒�
 const TOKEN = ['ghs', 'FAKETOKEN0123456789abcdefghijklmnop'].join('_'); // 拆開拼：免得被去敏掃描當成真權杖
 const KEY = ['-----BEGIN OPENSSH', 'PRIVATE KEY-----'].join(' ') + '\nFAKEKEYBODY\n-----END OPENSSH PRIVATE KEY-----';
 const BASE_ENV = { DRAFTS_DEPLOY_KEY: KEY, GH_TOKEN: TOKEN, BLOG_DENYLIST: 'zzbannedword', APP_SLUG: 'fake-app', APP_USER_ID: '12345', PATH: process.env.PATH };
+const KEYS_LOG_1 = '初始化・主機金鑰：第 1 次取得（帶權杖）';
 const META = async () => ({ ssh_keys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE'] });
 
 /** 把 gh pr list 風格的假 PR 轉成 REST pulls 的形狀 */
@@ -1273,7 +1274,7 @@ test('初始化：gh 登入與 fetch main 失敗各自指名，且訊息不含�
 		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' }, failOn: re });
 		const out = [];
 		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
-		assert.deepEqual(out, [msg]);
+		assert.deepEqual(out, [KEYS_LOG_1, msg]);
 		assert.ok(!out.join('').includes(TOKEN) && !out.join('').includes('FAKEKEYBODY') && !out.join('').includes('my-post'));
 	}
 });
@@ -1337,7 +1338,7 @@ test('初始化：寫金鑰檔失敗＝exit 1、固定訊息不含金鑰、後�
 		throw new Error(KEY + TOKEN);
 	};
 	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, writeFile, siteDir: newSite(), pkgDir: ROOT }), 1);
-	assert.deepEqual(out, ['步驟失敗：初始化・寫金鑰檔與 known_hosts']);
+	assert.deepEqual(out, [KEYS_LOG_1, '步驟失敗：初始化・寫金鑰檔與 known_hosts']);
 	assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'auth'));
 	assert.ok(!calls.some((c) => c.cmd === 'git' && c.args[0] === 'ls-remote'));
 });
@@ -1529,4 +1530,41 @@ test('D：真的寫出來的私鑰檔，權限位元恰為 0600（群組、其�
 	};
 	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
 	assert.equal(mode, 0o600);
+});
+
+// ---------- 該補 E：取主機金鑰成功時記一行「第幾次、帶不帶權杖」 ----------
+
+test('E：第 1、2、3 次取得各記一行，第 3 次是不帶權杖；只記一次、不含權杖／金鑰／回應內容／代號', async () => {
+	const cases = [
+		[0, '初始化・主機金鑰：第 1 次取得（帶權杖）'],
+		[1, '初始化・主機金鑰：第 2 次取得（帶權杖）'],
+		[2, '初始化・主機金鑰：第 3 次取得（不帶權杖）'],
+	];
+	for (const [failures, expected] of cases) {
+		let n = 0;
+		const seen = [];
+		const meta = async (o) => {
+			seen.push(o);
+			if (n++ < failures) throw new Error(TOKEN);
+			return { ssh_keys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE'], secret_field: 'RESPONSE-BODY-MARK' };
+		};
+		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0, out.join('\n'));
+		assert.equal(out.filter((m) => m.startsWith('初始化・主機金鑰')).length, 1);
+		assert.equal(out[0], expected);
+		// 日誌說的「帶不帶權杖」要跟實際傳給 fetchMeta 的參數一致
+		assert.equal(expected.includes('不帶權杖'), !('token' in seen[seen.length - 1]));
+		const text = out.filter((m) => m.startsWith('初始化')).join('\n'); // 只看初始化那段（後面開 PR 的日誌依慣例會有代號與網址）
+		for (const leak of [TOKEN, 'FAKEKEYBODY', 'AAAAC3NzaC1', 'RESPONSE-BODY-MARK', 'my-post', 'github.com', 'http']) assert.ok(!text.includes(leak), `日誌洩出 ${leak}`);
+	}
+});
+
+test('E：沒取到合法金鑰（三次都不行或回來全不合格）不記「取得」那行', async () => {
+	for (const meta of [async () => { throw new Error('meta'); }, async () => ({ ssh_keys: ['ssh-dss AAAA'] })]) {
+		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
+		assert.ok(!out.some((m) => m.includes('取得（')));
+	}
 });
