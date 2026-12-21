@@ -3,10 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validBranch, validSha, appBranchOf, githubPathHits, parsePaths, commitCountOk, markerOf, parseMarker, ownAppPrs, decideAppPr, buildPrBody, main } from '../scripts/app-pr.mjs';
+import { validBranch, validSha, appBranchOf, githubPathHits, parseRaw, specialModeHits, oddNameHits, commitCountOk, markerOf, parseMarker, ownAppPrs, decideAppPr, buildPrBody, main } from '../scripts/app-pr.mjs';
 import { decide as intakeDecide, ownPrs as intakeOwnPrs, parseMarker as intakeParseMarker, pushWithLease } from '../scripts/intake.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -42,10 +42,27 @@ test('githubPathHits：.github/ 底下任何路徑（含大小寫、./、反斜�
 	assert.equal(githubPathHits(['docs/.github/x', '.githubx/y', 'github/z', '.git/hooks/pre-commit']), 0);
 });
 
-test('parsePaths：NUL 與換行都當分隔、去重、去空', () => {
-	assert.deepEqual(parsePaths('a.md\0b.md\0\n\0a.md\0'), ['a.md', 'b.md']);
-	assert.deepEqual(parsePaths('x\n.github/y\0'), ['x', '.github/y']);
-	assert.deepEqual(parsePaths(''), []);
+const raw = (...es) => es.map(([path, src = '100644', dst = '100644', st = 'M']) => `:${src} ${dst} ${'1'.repeat(40)} ${'2'.repeat(40)} ${st}\0${path}\0`).join('');
+
+test('parseRaw：-z raw 格式；檔名含換行也不會被切開；看不懂就丟錯', () => {
+	assert.deepEqual(parseRaw(raw(['a.md'], ['x\n.github/y', '000000', '100644', 'A'])).map((e) => e.path), ['a.md', 'x\n.github/y']);
+	assert.deepEqual(parseRaw(''), []);
+	assert.throws(() => parseRaw('garbage\0a.md\0'));
+	assert.throws(() => parseRaw(':100644 100644 aaaa bbbb M\0'));
+});
+
+test('specialModeHits（F3）：符號連結 120000、子模組 160000，新增／修改／刪除任一端都算；一般檔不算', () => {
+	assert.equal(specialModeHits(parseRaw(raw(['a.md'], ['b.sh', '100644', '100755']))), 0);
+	assert.equal(specialModeHits(parseRaw(raw(['l', '000000', '120000', 'A']))), 1);
+	assert.equal(specialModeHits(parseRaw(raw(['l', '120000', '100644', 'T']))), 1);
+	assert.equal(specialModeHits(parseRaw(raw(['l', '120000', '000000', 'D']))), 1);
+	assert.equal(specialModeHits(parseRaw(raw(['m', '000000', '160000', 'A']))), 1);
+});
+
+test('oddNameHits（F2）：控制字元、換行、反引號、<、>、|、超過 200 字都算；一般中文與空格不算', () => {
+	assert.equal(oddNameHits(['src/文章/a b.md', 'x.mdx', '@u/#1.md']), 0);
+	for (const bad of ['a\nb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a`b', 'a<b', 'a>b', 'a|b', 'a'.repeat(201)]) assert.equal(oddNameHits([bad]), 1, JSON.stringify(bad));
+	assert.equal(oddNameHits(['a'.repeat(200)]), 0);
 });
 
 test('commitCountOk：1～10；0、11、非數字都不通過', () => {
@@ -87,13 +104,14 @@ test('decideAppPr：新開／更新／沿用／略過／衝突', () => {
 
 test('buildPrBody：標記、來源分支、提交、只列路徑、固定一句；@ 與 #數字 不會生效', () => {
 	const b = buildPrBody({ branch: BRANCH, sha: SHA, files: ['src/a.md', '@user/x', 'n#12'] });
+	assert.ok(b.includes('檔案（共 3 個）：'));
 	const lines = b.split('\n');
 	assert.equal(lines[0], markerOf({ branch: BRANCH, sha: SHA }));
 	assert.ok(b.includes(`來源分支：\`${BRANCH}\``) && b.includes(`提交：\`${SHA}\``));
-	assert.ok(b.includes('- src/a.md') && b.includes('- ＠user/x') && b.includes('- n＃12'));
+	assert.ok(b.includes('- `src/a.md`') && b.includes('- `@user/x`') && b.includes('- `n#12`'), '檔名放在程式碼格式裡');
 	assert.ok(b.includes('在手機看完差異按 Approve，按了就自動合併並上線；沒按就不會公開。'));
 	const many = buildPrBody({ branch: BRANCH, sha: SHA, files: Array.from({ length: 150 }, (_, i) => `f${i}.md`) });
-	assert.ok(many.includes('…另 50 個檔') && !many.includes('f120.md'));
+	assert.ok(many.includes('檔案（共 150 個）：') && many.includes('…另 50 個檔（只列前 100 個）') && many.includes('`f99.md`') && !many.includes('f100.md'));
 });
 
 // ---------- main：假執行器 ----------
@@ -108,7 +126,7 @@ const toRest = (p) => ({
 	head: { ref: p.headRefName, repo: { full_name: 'o/r' } },
 	base: { ref: p.baseRefName, repo: { full_name: 'o/r' } },
 });
-function fakeRun({ rules = GOOD_RULES, rulesRaw = null, bypass = 'never', remoteSha = SHA, fetchedSha = SHA, ancestor = true, count = '2\n', merges = '', paths = 'src/content/blog/a/index.md\0', subject = '文章：@測試 #12', prs = [], appRemote = '', decision = 'REVIEW_REQUIRED', autoMerge = null, failOn = null } = {}) {
+function fakeRun({ rules = GOOD_RULES, rulesRaw = null, bypass = 'never', remoteSha = SHA, fetchedSha = SHA, ancestor = true, count = '2\n', merges = '', commits = [SHA2], entries = { [SHA2]: raw(['src/content/blog/a/index.md']) }, subject = '文章：@測試 #12', prs = [], appRemote = '', decision = 'REVIEW_REQUIRED', autoMerge = null, failOn = null } = {}) {
 	const calls = [];
 	const run = (cmd, args, opts = {}) => {
 		calls.push({ cmd, args, env: opts.env, cwd: opts.cwd });
@@ -129,7 +147,8 @@ function fakeRun({ rules = GOOD_RULES, rulesRaw = null, bypass = 'never', remote
 		}
 		if (cmd === 'git' && args[0] === 'rev-list' && args[1] === '--count') return count;
 		if (cmd === 'git' && args[0] === 'rev-list' && args[1] === '--merges') return merges;
-		if (cmd === 'git' && args[0] === 'log' && args.includes('--name-only')) return paths;
+		if (cmd === 'git' && args[0] === 'rev-list' && args[1] === '--reverse') return commits.join('\n') + '\n';
+		if (cmd === 'git' && args[0] === 'diff-tree') return entries[args[args.length - 1]] ?? '';
 		if (cmd === 'git' && args[0] === 'log') return `${subject}\n`;
 		return '';
 	};
@@ -150,17 +169,21 @@ test('main 正常新開：依序 fetch → 檢查 → push（force-with-lease、
 	const i = (re) => r.lines.findIndex((l) => re.test(l));
 	assert.ok(i(/^gh api repos\/.+\/rules\/branches\/main/) === 0, '規則檢查是第一個動作');
 	assert.ok(i(/^gh api repos\/.+\/rulesets\/1$/) > 0);
-	assert.ok(i(/^git ls-remote origin refs\/heads\/post\/my-article$/) < i(/^git merge-base --is-ancestor origin\/main a{40}$/));
+	assert.ok(i(/^git ls-remote origin refs\/heads\/post\/my-article$/) < i(/^git merge-base --is-ancestor refs\/remotes\/origin\/main a{40}$/));
 	assert.ok(i(/^git merge-base/) < i(/^git push /) && i(/^git push /) < i(/^gh pr create /) && i(/^gh pr create /) < i(/^gh pr view /) && i(/^gh pr view /) < i(/^gh pr merge /));
 	assert.ok(r.lines.includes(`git push --force-with-lease=refs/heads/${APP_BRANCH}: origin ${SHA}:refs/heads/${APP_BRANCH}`));
 	assert.ok(r.lines.some((l) => l.startsWith(`gh pr create --base main --head ${APP_BRANCH} --title 文章：＠測試 ＃12 --body <!-- app-pr branch=${BRANCH} sha=${SHA} -->`)));
-	assert.ok(r.lines.includes(`gh pr merge --auto --rebase ${PR_URL}`));
-	assert.ok(r.lines.includes(`git rev-list --count origin/main..${SHA}`));
-	assert.ok(r.lines.some((l) => l.startsWith('git log --no-renames --format= --name-only -z')));
+	assert.ok(r.lines.includes(`gh pr merge --auto --rebase --match-head-commit ${SHA} ${PR_URL}`));
+	assert.ok(r.lines.includes(`git rev-list --count refs/remotes/origin/main..${SHA}`));
+	assert.ok(r.lines.includes(`git diff-tree -r --raw -z --no-renames --no-commit-id ${SHA2}`));
+	// F1：所有拿 main 當基準的 git 指令都用完整 ref，不給 tag 同名偷換的機會
+	for (const l of r.lines.filter((x) => x.startsWith('git '))) assert.ok(!/(^|[ .])origin\/main/.test(l), l);
+	assert.ok(r.lines.includes('git fetch -q origin +refs/heads/main:refs/remotes/origin/main'));
+	assert.ok(r.lines.includes(`git ls-remote origin refs/heads/${BRANCH}`));
 	assert.deepEqual(r.out, [`已開 PR：${APP_BRANCH} ${PR_URL}`]);
 	for (const c of r.calls) assert.ok(!c.args.join('\n').includes(TOKEN), '權杖不出現在引數');
 	const gitSubs = new Set(r.calls.filter((c) => c.cmd === 'git').map((c) => c.args[0]));
-	assert.deepEqual([...gitSubs].sort(), ['fetch', 'log', 'ls-remote', 'merge-base', 'push', 'rev-list', 'rev-parse'], '只用唯讀 git 加 fetch／push：不 checkout、不改寫提交、不執行來源內容');
+	assert.deepEqual([...gitSubs].sort(), ['diff-tree', 'fetch', 'log', 'ls-remote', 'merge-base', 'push', 'rev-list', 'rev-parse'], '只用唯讀 git 加 fetch／push：不 checkout、不改寫提交、不執行來源內容');
 	assert.ok(r.calls.every((c) => c.cmd === 'git' || c.cmd === 'gh'));
 });
 
@@ -216,9 +239,9 @@ test('main 不是建立在 origin/main 之上／提交數不在 1～10／含合�
 });
 
 test('main 碰到 .github/（任何提交、任何大小寫）→ 不動；沒有變更檔案也不動', async () => {
-	for (const paths of ['.github/workflows/x.yml\0', 'src/a.md\0.GitHub/CODEOWNERS\0', '']) {
-		const r = await go({ paths });
-		assert.equal(r.code, 1, paths);
+	for (const e of [raw(['.github/workflows/x.yml']), raw(['src/a.md'], ['.GitHub/CODEOWNERS']), '']) {
+		const r = await go({ entries: { [SHA2]: e } });
+		assert.equal(r.code, 1, e);
 		NO_WRITE(r);
 	}
 });
@@ -237,19 +260,19 @@ test('main 已有同 head 的 OPEN PR：異 sha＝更新說明、不重開（仍
 	assert.ok(!upd.lines.some((l) => l.startsWith('gh pr create')));
 	assert.ok(upd.lines.some((l) => l.startsWith('git push --force-with-lease=') && l.includes(`:${SHA2} origin`)));
 	assert.ok(upd.lines.some((l) => l.startsWith('gh pr edit 11 --title ')));
-	assert.ok(upd.lines.includes('gh pr merge --auto --rebase 11'));
+	assert.ok(upd.lines.includes(`gh pr merge --auto --rebase --match-head-commit ${SHA} 11`));
 	assert.deepEqual(upd.out, [`已更新 PR：${APP_BRANCH} 11`]);
 
-	const keep = await go({ prs: [botPr({})], appRemote: SHA });
-	assert.equal(keep.code, 0);
-	assert.ok(!keep.lines.some((l) => /^git push |^gh pr (create|edit)/.test(l)));
-	assert.ok(keep.lines.includes('gh pr merge --auto --rebase 11'));
-	const kept = await go({ prs: [botPr({})], decision: 'APPROVED' });
-	assert.equal(kept.code, 0);
-	assert.ok(kept.lines.includes('gh pr merge --auto --rebase 11'), '沿用（內容沒動）時已核准也補開');
-	const done = await go({ prs: [botPr({})], autoMerge: { enabledBy: {} } });
+	// F5：沿用舊 PR（同 sha）不重推、不重編、也不補開 auto-merge（站長可能手動關掉它當暫停）；APPROVED 也一樣
+	for (const decision of ['REVIEW_REQUIRED', 'APPROVED', 'CHANGES_REQUESTED', '']) {
+		const keep = await go({ prs: [botPr({})], appRemote: SHA, decision });
+		assert.equal(keep.code, 0, decision);
+		assert.ok(!keep.lines.some((l) => /^git push |^gh pr (create|edit|merge)/.test(l)), decision);
+		assert.ok(!keep.lines.some((l) => l.startsWith('gh pr view')), '沿用時連審查狀態都不讀');
+	}
+	const done = await go({ prs: [botPr({ body: markerOf({ branch: BRANCH, sha: SHA2 }) })], autoMerge: { enabledBy: {} } });
 	assert.equal(done.code, 0);
-	assert.ok(!done.lines.some((l) => l.startsWith('gh pr merge')));
+	assert.ok(!done.lines.some((l) => l.startsWith('gh pr merge')), '更新後已有 auto-merge 就不重複呼叫');
 });
 
 test('main 同名 head 的 PR 不屬於這個分支（無標記）→ 衝突不動；同 sha 已關閉＝略過、exit 0、不推', async () => {
@@ -351,5 +374,92 @@ test('pushWithLease（真 git）：用 sha 當來源推成 refs/heads/app/…；
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 		assert.equal(existsSync(root), false);
+	}
+});
+
+test('F6：pull_request 規則沒有 ruleset_id → bypass 檢查不能空轉通過，整輪不動', async () => {
+	const noId = [{ type: 'pull_request', parameters: GOOD_RULES[0].parameters }];
+	const r = await go({ rules: noId });
+	assert.equal(r.code, 1);
+	assert.ok(r.out[0].startsWith('審查規則未就緒'));
+	assert.deepEqual(wrote(r.lines), []);
+	assert.ok(!r.lines.some((l) => /\/rulesets\//.test(l)), '連 rulesets 都沒查（ids 為空就先拒絕）');
+	const badId = await go({ rules: [{ type: 'pull_request', ruleset_id: 0, parameters: GOOD_RULES[0].parameters }] });
+	assert.equal(badId.code, 1);
+});
+
+test('F3：變更含符號連結或子模組 → 不動（任一提交）', async () => {
+	for (const e of [raw(['link', '000000', '120000', 'A']), raw(['sub', '000000', '160000', 'A']), raw(['x.md'], ['link', '120000', '000000', 'D'])]) {
+		const r = await go({ entries: { [SHA2]: e } });
+		assert.equal(r.code, 1);
+		NO_WRITE(r);
+		assert.ok(r.out[0].includes('符號連結'));
+	}
+	const two = await go({ commits: [SHA, SHA2], entries: { [SHA]: raw(['a.md']), [SHA2]: raw(['l', '000000', '120000', 'A']) } });
+	assert.equal(two.code, 1);
+});
+
+test('F2：檔名含換行、控制字元、反引號、<、>、|、超過 200 字 → 整輪不動；超過 100 個檔只列 100 個並寫總數', async () => {
+	for (const name of ['a\nb.md', 'a\tb.md', 'a`b.md', 'a<b.md', 'a>b.md', 'a|b.md', `${'a'.repeat(201)}.md`]) {
+		const r = await go({ entries: { [SHA2]: raw([name]) } });
+		assert.equal(r.code, 1, JSON.stringify(name));
+		NO_WRITE(r);
+		assert.ok(r.out[0].startsWith('拒絕：檔名'));
+		assert.ok(!r.out.join('').includes(name));
+	}
+	const many = await go({ entries: { [SHA2]: raw(...Array.from({ length: 130 }, (_, i) => [`src/f${String(i).padStart(3, '0')}.md`])) } });
+	assert.equal(many.code, 0, many.out.join('\n'));
+	const body = many.calls.find((c) => c.args[1] === 'pr' || (c.args[0] === 'pr' && c.args[1] === 'create')).args.at(-1);
+	assert.ok(body.includes('檔案（共 130 個）：') && body.includes('…另 30 個檔（只列前 100 個）') && body.includes('`src/f099.md`') && !body.includes('src/f100.md'));
+});
+
+// ---------- F1：同名 tag 偷換 origin/main（真 git） ----------
+
+test('F1（真 git）：遠端有一個叫 origin/main 的 tag → 以全名 ref 為準，流程照樣擋下 .github，不推、不開 PR', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'apppr-tag-'));
+	try {
+		const remote = join(root, 'remote.git');
+		const work = join(root, 'work');
+		execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+		execFileSync('git', ['init', '-q', '-b', 'main', work]);
+		const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: work, encoding: 'utf8' }).trim();
+		g('remote', 'add', 'origin', remote);
+		writeFileSync(join(work, 'a.txt'), '1');
+		g('add', '.');
+		g('commit', '-q', '-m', 'base');
+		g('push', '-q', 'origin', 'main');
+		// 來源分支：C1 動 .github，C2 只加一般檔
+		g('checkout', '-q', '-b', 'post/x');
+		mkdirSync(join(work, '.github'));
+		writeFileSync(join(work, '.github', 'CODEOWNERS'), '* @x');
+		g('add', '.');
+		g('commit', '-q', '-m', 'c1');
+		const c1 = g('rev-parse', 'HEAD');
+		writeFileSync(join(work, 'b.md'), '2');
+		g('add', '.');
+		g('commit', '-q', '-m', 'c2');
+		const c2 = g('rev-parse', 'HEAD');
+		g('push', '-q', 'origin', 'post/x');
+		g('push', '-q', 'origin', `${c1}:refs/tags/origin/main`); // 攻擊：tag 指到 C1，短名 origin/main 會被解析成它
+		g('fetch', '-q', '--tags', 'origin');
+		// 前提：短名真的被偷換（否則這支測試沒意義）
+		assert.equal(g('rev-parse', 'origin/main'), c1);
+		assert.notEqual(g('rev-parse', 'refs/remotes/origin/main'), c1);
+
+		const calls = [];
+		const run = (cmd, args, o = {}) => {
+			calls.push(`${cmd} ${args.join(' ')}`);
+			if (cmd === 'gh' && args[0] === 'api') return /\/rulesets\//.test(args[1]) ? JSON.stringify({ current_user_can_bypass: 'never' }) : JSON.stringify(GOOD_RULES);
+			if (cmd === 'gh') return '';
+			return execFileSync(cmd, args, { cwd: work, encoding: 'utf8' });
+		};
+		const out = [];
+		const code = await main({ run, env: { ...ENV, INPUT_BRANCH: 'post/x', INPUT_SHA: c2 }, log: (m) => out.push(m), siteDir: work });
+		assert.equal(code, 1, out.join('\n'));
+		assert.ok(out[0].includes('.github'), out.join('\n'));
+		assert.ok(!calls.some((l) => /^git push |^gh pr (create|edit|merge)/.test(l)));
+		assert.equal(g('ls-remote', 'origin', 'refs/heads/app/post-x'), '');
+	} finally {
+		rmSync(root, { recursive: true, force: true });
 	}
 });
