@@ -332,11 +332,13 @@ test('鐵人賽地圖在 360 寬每格至少 44×44', async ({ page }) => {
 
 for (const w of [1280, 1440]) {
 	test(`互動架構圖 @${w}px：第 5 階段（元件最多）圖上的名稱幾乎不換行，換行只發生在有括號或空格的名稱，字不小於 13px`, async ({ page }) => {
+		// 關掉平滑捲動：點階段鈕會捲到那一節，圖在捲動途中會先經過前面幾個階段；要等到第 5 階段的鈕真的亮起來才量
+		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.setViewportSize({ width: w, height: 900 });
 		await page.goto(POST);
 		await page.evaluate(() => document.fonts.ready);
 		await page.locator('#as-figbar button[data-s="4"]').click();
-		await expect.poll(() => page.locator('.arch-story .as-blk .as-chip.as-old').count(), { timeout: 5000 }).toBeGreaterThan(20);
+		await expect(page.locator('#as-figbar button[data-s="4"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 10000 });
 		await page.waitForTimeout(300);
 		const r = await page.evaluate(() => {
 			const els = [...document.querySelectorAll('.arch-story .as-blk > b, .arch-story .as-blk .as-chip')].filter((e) => e.getClientRects().length);
