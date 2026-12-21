@@ -1,10 +1,11 @@
 ---
+import { PAGE_DESC } from '../consts';
 import Page from '../layouts/Page.astro';
 
 const IRONMAN_URL = 'https://ithelp.ithome.com.tw/articles/10400832';
 ---
 
-<Page title="關於我｜駱忠宇 Chung-Yu Luo" description="駱忠宇是誰，這個網站在記什麼。">
+<Page title="關於我｜駱忠宇 Chung-Yu Luo" description={PAGE_DESC.about}>
 	<h1>關於我</h1>
 	<p>我是駱忠宇（Chung-Yu Luo），做資訊工作。</p>
 	<p>2026 年開始，我在家裡 NAS 上架了一套 AI 代理人，幫我顧溫濕度、整理每天要注意的事、提醒行程。踩了不少雷，有一晚費用直接爆掉，後來才慢慢學會控成本。</p>
