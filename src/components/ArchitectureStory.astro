@@ -314,7 +314,11 @@ import data from '../data/architecture-data.json';
 		}
 		.arch-story svg.as-links path.as-hot {
 			stroke: var(--as-red);
-			stroke-width: 2.5;
+			stroke-width: 2;
+		}
+		/* 選了元件：灰色主幹線退淡，色線疊上去才不會糊在一起 */
+		.arch-story svg.as-links .as-g-main.as-dim {
+			opacity: 0.3;
 		}
 		.arch-story svg.as-links path.as-ah {
 			fill: var(--as-line);
@@ -327,7 +331,8 @@ import data from '../data/architecture-data.json';
 			position: relative;
 			display: grid;
 			grid-template-columns: repeat(5, minmax(0, 1fr));
-			gap: 22px;
+			/* 欄間要放得下「直線＋一個完整的箭頭」：1280 維持 22px（再寬名稱會換行），螢幕寬一點就放到 30px */
+			gap: clamp(22px, calc(22px + (100vw - 1280px) * 0.1), 30px);
 		}
 		.arch-story .as-col h3 {
 			font-size: 12px;
@@ -542,14 +547,21 @@ import data from '../data/architecture-data.json';
 		// ── 走線：全部直角加小圓角。每條線在區塊邊上有自己的接點、在欄與欄之間有自己的線道；
 		//    同一個區塊出發、跨過中間幾欄的線共用一條主幹（走圖上方的通道），到目的地那一欄才分岔。
 		const RAD = 5;
-		function poly(raw) {
+		const AH = 7; // 箭頭長（px）。固定大小，不跟著線寬放大
+		const TIP = 2; // 箭頭尖端比線尾多出去多少
+		// headStart／headEnd：那一端有箭頭。有箭頭的那一段，轉角要讓出箭頭的長度，箭頭才不會壓在圓角上
+		function poly(raw, headStart, headEnd) {
 			const pts = raw.filter((p, i) => i === 0 || Math.abs(p[0] - raw[i - 1][0]) > 0.5 || Math.abs(p[1] - raw[i - 1][1]) > 0.5);
 			let d = `M${pts[0][0]} ${pts[0][1]}`;
 			for (let i = 1; i < pts.length - 1; i++) {
 				const [x0, y0] = pts[i - 1];
 				const [x1, y1] = pts[i];
 				const [x2, y2] = pts[i + 1];
-				const r = Math.min(RAD, Math.hypot(x1 - x0, y1 - y0) / 2, Math.hypot(x2 - x1, y2 - y1) / 2);
+				const la = Math.hypot(x1 - x0, y1 - y0);
+				const lb = Math.hypot(x2 - x1, y2 - y1);
+				let r = Math.min(RAD, la / 2, lb / 2);
+				if (headStart && i === 1) r = Math.min(r, Math.max(0, la - (AH - TIP)));
+				if (headEnd && i === pts.length - 2) r = Math.min(r, Math.max(0, lb - (AH - TIP)));
 				const ux = Math.sign(x1 - x0);
 				const uy = Math.sign(y1 - y0);
 				const vx = Math.sign(x2 - x1);
@@ -559,7 +571,20 @@ import data from '../data/architecture-data.json';
 			const l = pts[pts.length - 1];
 			return d + ` L${l[0]} ${l[1]}`;
 		}
-		function routeAll(pairs, box) {
+		// 在 [lo, hi] 裡找離 want 最近、又跟 taken 每個位置至少隔 gap 的整數位置。
+		// 找不到空位就直接疊在範圍內最近的既有位置上：兩條線完全重疊，比隔一兩個像素貼著走乾淨
+		function spot(lo, hi, want, taken, gap, ok) {
+			let best = null;
+			for (let v = Math.ceil(lo); v <= hi; v++) {
+				if (ok && !ok(v)) continue;
+				if (taken.some((t) => Math.abs(t - v) < gap)) continue;
+				if (best === null || Math.abs(v - want) < Math.abs(best - want)) best = v;
+			}
+			if (best !== null) return best;
+			const inside = taken.filter((t) => t >= lo && t <= hi && (!ok || ok(t))).sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+			return inside.length ? inside[0] : Math.round(Math.min(Math.max(lo, hi), Math.max(lo, want)));
+		}
+		function measure(box) {
 			const rc = {};
 			const R = (id) => {
 				if (!rc[id]) {
@@ -572,7 +597,18 @@ import data from '../data/architecture-data.json';
 				const r = el.getBoundingClientRect();
 				return { l: r.left - box.left, r: r.right - box.left };
 			});
-			const last = colBox.length - 1;
+			return { R, colBox, last: colBox.length - 1 };
+		}
+		// 欄與欄之間可以放直線的範圍：兩邊各留一個箭頭的長度，箭頭才整個落在最後那段直線上
+		function zone(G, g) {
+			const gl = G.colBox[g].r;
+			const gr = G.colBox[g + 1].l;
+			const m = gr - gl >= 28 ? AH + 3 : AH + 1;
+			return gr - gl > 2 * m ? [gl + m, gr - m] : [(gl + gr) / 2, (gl + gr) / 2];
+		}
+		// 灰色的主幹線：只看主幹線自己排位置，所以點元件的時候它們不會跟著跳
+		function routeAll(pairs, G) {
+			const { R, colBox, last } = G;
 			// 每條線要用到的：出發接點、到達接點、線道（欄間直線）、通道（圖上方橫線）
 			const ports = {}; // 區塊|邊 → [{key, sort}]
 			const lanes = {}; // 欄間編號 → [{key, bias}]
@@ -629,17 +665,30 @@ import data from '../data/architecture-data.json';
 				const list = ports[k].sort((x, y) => x.sort - y.sort);
 				const room = Math.max(0, r.b - r.t - 26);
 				const step = list.length > 1 ? Math.min(12, room / (list.length - 1)) : 0;
-				list.forEach((p, i) => (py[k + '|' + p.key] = r.t + 15 + i * step));
+				list.forEach((p, i) => (py[k + '|' + p.key] = Math.round(r.t + 15 + i * step)));
+			});
+			// 相鄰兩欄的線，兩頭高度只差一點點會折出一個小彎：能對齊就拉成一條直線
+			const free = (blk, side, self, y) => {
+				const r = R(blk);
+				const pre = blk + '|' + side + '|';
+				return y >= r.t + 10 && y <= r.b - 10 && !Object.keys(py).some((k) => k !== self && k.startsWith(pre) && Math.abs(py[k] - y) < 8);
+			};
+			plan.forEach((p) => {
+				if (p.kind !== 'adj') return;
+				const ka = p.a + '|' + p.sa + '|' + p.sk;
+				const kb = p.b + '|' + p.sb + '|' + p.tk;
+				const gap = Math.abs(py[ka] - py[kb]);
+				if (!gap || gap > 2 * RAD) return;
+				if (free(p.b, p.sb, kb, py[ka])) py[kb] = py[ka];
+				else if (free(p.a, p.sa, ka, py[kb])) py[ka] = py[kb];
 			});
 			// 線道：欄間由左到右排——只連左邊區塊的靠左、只連右邊的靠右、兩邊都連的在中間
 			const lx = {};
 			Object.keys(lanes).forEach((g) => {
-				const gl = colBox[+g].r;
-				const gr = colBox[+g + 1].l;
+				const [lo, hi] = zone(G, +g);
 				const list = lanes[g].sort((x, y) => x.bias - y.bias);
-				const room = Math.max(0, gr - gl - 12);
-				const step = list.length > 1 ? Math.min(7, room / (list.length - 1)) : 0;
-				const x0 = (gl + gr) / 2 - (step * (list.length - 1)) / 2;
+				const step = list.length > 1 ? Math.min(6, (hi - lo) / (list.length - 1)) : 0;
+				const x0 = (lo + hi) / 2 - (step * (list.length - 1)) / 2;
 				list.forEach((p, i) => (lx[g + '|' + p.key] = Math.round((x0 + i * step) * 2) / 2));
 			});
 			// 通道：跨得遠的走最上面
@@ -647,33 +696,85 @@ import data from '../data/architecture-data.json';
 			tops.sort((x, y) => y.span - x.span);
 			const tstep = tops.length > 1 ? Math.min(7, 16 / (tops.length - 1)) : 0;
 			tops.forEach((p, i) => (ty[p.key] = 4.5 + i * tstep));
+			const END = TIP + 1; // 線尾停在區塊邊外面一點，箭頭尖端剛好碰到邊
 			return plan.map((p) => {
 				const A = R(p.a);
 				const B = R(p.b);
 				let pts;
+				const use = { ports: [], lanes: [], top: null };
 				if (p.kind === 'same') {
 					const ya = py[p.a + '|' + p.side + '|' + p.sk];
 					const yb = py[p.b + '|' + p.side + '|' + p.tk];
 					const x = lx[p.g + '|' + p.lk];
 					const ea = p.side === 'r' ? A.r : A.l;
-					const eb = p.side === 'r' ? B.r + 1 : B.l - 1;
+					const eb = p.side === 'r' ? B.r + END : B.l - END;
 					pts = [[ea, ya], [x, ya], [x, yb], [eb, yb]];
+					use.ports.push([p.a + '|' + p.side, ya], [p.b + '|' + p.side, yb]);
+					use.lanes.push([p.g, x]);
 				} else {
 					const ya = py[p.a + '|' + p.sa + '|' + p.sk];
 					const yb = py[p.b + '|' + p.sb + '|' + p.tk];
 					const ea = p.sa === 'r' ? A.r : A.l;
-					const eb = p.sb === 'l' ? B.l - 1 : B.r + 1;
+					const eb = p.sb === 'l' ? B.l - END : B.r + END;
+					use.ports.push([p.a + '|' + p.sa, ya], [p.b + '|' + p.sb, yb]);
 					if (p.kind === 'adj') {
 						const x = lx[p.g + '|' + p.lk];
 						pts = [[ea, ya], [x, ya], [x, yb], [eb, yb]];
+						use.lanes.push([p.g, x]);
 					} else {
 						const xs = lx[p.gs + '|' + p.trunk + '|出'];
 						const xt = lx[p.gt + '|' + p.trunk + '|進'];
 						const y = ty[p.trunk];
 						pts = [[ea, ya], [xs, ya], [xs, y], [xt, y], [xt, yb], [eb, yb]];
+						use.lanes.push([p.gs, xs], [p.gt, xt]);
+						use.top = y;
 					}
 				}
-				return { cls: p.cls, d: poly(pts) };
+				return { a: p.a, b: p.b, d: poly(pts, false, true), ...use };
+			});
+		}
+		// 選到的元件的線：從它的區塊每一邊只拉一條線出去，到了對方那一欄才分岔（像匯流排）。
+		// 兩個方向併成同一條：箭頭在對方那頭＝它去找對方；箭頭在自己這頭＝對方來找它。
+		// 位置避開畫得出來的灰線，所以色線不會跟灰線隔一兩個像素貼著走
+		function routeHot(hot, S, G, grey) {
+			const { R, last } = G;
+			const c = colOf[S];
+			const A = R(S);
+			const usedPorts = (blk, side) => grey.flatMap((r) => r.ports.filter((p) => p[0] === blk + '|' + side).map((p) => p[1]));
+			const usedLanes = (g) => grey.flatMap((r) => r.lanes.filter((p) => p[0] === g).map((p) => p[1]));
+			const ys = {};
+			const xl = {};
+			const portS = (side) => (ys[side] === undefined ? (ys[side] = spot(A.t + 10, A.b - 10, A.t + 15, usedPorts(S, side), 8)) : ys[side]);
+			const laneAt = (g) => {
+				if (xl[g] === undefined) {
+					const [lo, hi] = zone(G, g);
+					xl[g] = spot(lo, hi, (lo + hi) / 2, usedLanes(g), 4);
+				}
+				return xl[g];
+			};
+			const yTop = spot(3, 21, 12, grey.map((r) => r.top).filter((v) => v !== null), 4);
+			const END = TIP + 1;
+			return hot.map((h) => {
+				const B = R(h.t);
+				const ct = colOf[h.t];
+				const side = ct > c ? 'r' : ct < c ? 'l' : c === last ? 'l' : 'r'; // 自己從哪一邊出去
+				const ts = ct === c ? side : side === 'r' ? 'l' : 'r'; // 對方用哪一邊接
+				const far = Math.abs(ct - c) > 1;
+				const y0 = portS(side);
+				const x = laneAt(side === 'r' ? c : c - 1);
+				// 相鄰兩欄：對方的接點盡量跟自己同高（直線）；不行就錯開夠遠，不折小彎
+				const level = !far && ct !== c;
+				const yt = spot(B.t + 10, B.b - 10, level ? y0 : B.t + 15, usedPorts(h.t, ts), 8, level ? (v) => v === y0 || Math.abs(v - y0) > 2 * RAD : null);
+				const ea = (side === 'r' ? A.r : A.l) + (h.in ? (side === 'r' ? END : -END) : 0);
+				const eb = (ts === 'l' ? B.l : B.r) + (h.out ? (ts === 'l' ? -END : END) : 0);
+				let pts;
+				if (far) {
+					const xt = laneAt(ct > c ? ct - 1 : ct);
+					pts = [[ea, y0], [x, y0], [x, yTop], [xt, yTop], [xt, yt], [eb, yt]];
+				} else {
+					pts = [[ea, y0], [x, y0], [x, yt], [eb, yt]];
+				}
+				return { t: h.t, out: h.out, in: h.in, d: poly(pts, h.in, h.out) };
 			});
 		}
 		function draw() {
@@ -682,33 +783,43 @@ import data from '../data/architecture-data.json';
 			const box = $('as-board').getBoundingClientRect();
 			svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
 			const E = liveEdges(stage);
+			const G = measure(box);
+			// 選到的元件：它連到哪些區塊、哪個方向
+			const S = sel ? node[sel].b : null;
+			const hotBy = {};
+			const nb = new Set();
+			if (sel) {
+				E.forEach((e) => {
+					if (e.f !== sel && e.t !== sel) return;
+					const other = e.f === sel ? e.t : e.f;
+					nb.add(other);
+					const o = node[other].b;
+					if (o === S) return;
+					const h = hotBy[o] || (hotBy[o] = { t: o, out: false, in: false });
+					if (e.f === sel) h.out = true;
+					else h.in = true;
+				});
+			}
 			const seen = new Set();
 			const pairs = [];
-			const add = (e, cls) => {
+			E.filter((e) => e.m).forEach((e) => {
 				const a = node[e.f].b;
 				const b = node[e.t].b;
 				if (a === b || seen.has(a + '>' + b)) return;
 				seen.add(a + '>' + b);
-				pairs.push({ a, b, cls });
-			};
-			const nb = new Set();
-			if (sel) {
-				E.forEach((e) => {
-					if (e.f === sel || e.t === sel) {
-						add(e, 'as-hot');
-						nb.add(e.f === sel ? e.t : e.f);
-					}
-				});
-			}
-			E.filter((e) => e.m).forEach((e) => add(e, 'as-main'));
-			const routed = routeAll(pairs, box);
-			// 先畫灰的主幹線，再畫紅的（選到的元件的線壓在上面）
-			const out = routed
-				.sort((x, y) => (x.cls === 'as-hot') - (y.cls === 'as-hot'))
-				.map((r) => `<path class="${r.cls}" marker-end="url(#as-ah-${r.cls === 'as-hot' ? 'hot' : 'main'})" d="${r.d}"/>`);
+				pairs.push({ a, b });
+			});
+			// 色線已經畫了的那一段關係，灰線就不再畫一次
+			const isHot = (a, b) => (a === S && hotBy[b] && hotBy[b].out) || (b === S && hotBy[a] && hotBy[a].in);
+			const grey = routeAll(pairs, G).filter((r) => !isHot(r.a, r.b));
+			const hot = S ? routeHot(Object.values(hotBy), S, G, grey) : [];
+			const mk = (id, cls) =>
+				`<marker id="${id}" viewBox="0 0 10 10" refX="${10 - (TIP * 10) / AH}" refY="5" markerUnits="userSpaceOnUse" markerWidth="${AH}" markerHeight="${AH}" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" class="${cls}"/></marker>`;
+			// 先畫灰的主幹線，再畫色線；有色線的時候灰線退淡，色線才不會跟它搶
 			svg.innerHTML =
-				'<defs><marker id="as-ah-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="as-ah"/></marker><marker id="as-ah-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" class="as-ah as-ah-hot"/></marker></defs>' +
-				out.join('');
+				`<defs>${mk('as-ah-main', 'as-ah')}${mk('as-ah-hot', 'as-ah as-ah-hot')}</defs>` +
+				`<g class="as-g-main${hot.length ? ' as-dim' : ''}">${grey.map((r) => `<path class="as-main" marker-end="url(#as-ah-main)" d="${r.d}"/>`).join('')}</g>` +
+				`<g class="as-g-hot">${hot.map((r) => `<path class="as-hot" data-t="${r.t}"${r.in ? ' marker-start="url(#as-ah-hot)"' : ''}${r.out ? ' marker-end="url(#as-ah-hot)"' : ''} d="${r.d}"/>`).join('')}</g>`;
 			root.querySelectorAll('.as-blk .as-chip').forEach((el) => {
 				const id = el.dataset.n;
 				el.classList.toggle('as-off', !L.has(id));
