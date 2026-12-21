@@ -100,21 +100,15 @@ for (const w of [1280, 1440]) {
 					const jog = Math.abs(ss[1].b[1] - ss[1].a[1]);
 					expect(jog, `${id}→${p.t}：折了一個 ${jog}px 的小彎`).toBeGreaterThan(2 * RAD);
 				}
-				// 色線的垂直段：跟任何一條灰線的垂直段要嘛完全重疊、要嘛隔開 3px 以上
-				for (const s of ss.filter((x) => x.vert)) {
-					for (const q of greyV) {
-						if (overlap(s.a[1], s.b[1], q.a[1], q.b[1]) < 4) continue;
-						const dx = Math.abs(s.a[0] - q.a[0]);
-						expect(dx < 0.01 || dx >= 3, `${id}→${p.t}：色線貼著灰線走（差 ${dx}px）`).toBe(true);
-					}
-				}
-				// 水平段同理
-				for (const s of ss.filter((x) => x.horiz)) {
-					for (const q of greyH) {
-						if (overlap(s.a[0], s.b[0], q.a[0], q.b[0]) < 4) continue;
-						const dy = Math.abs(s.a[1] - q.a[1]);
-						expect(dy < 0.01 || dy >= 3, `${id}→${p.t}：色線貼著灰線走（差 ${dy}px）`).toBe(true);
-					}
+				// 色線的每一段：要嘛疊在某一條同方向的灰線上（完全重疊），要嘛跟每一條都隔 3px 以上；不能隔一兩個像素貼著走。
+				// 窄螢幕灰線彼此本來就只隔 2.5px，色線疊在其中一條上時會靠近隔壁那條，那不算。
+				const hug = (s, list, ax) => {
+					const near = list.filter((q) => overlap(s.a[1 - ax], s.b[1 - ax], q.a[1 - ax], q.b[1 - ax]) >= 4).map((q) => Math.abs(s.a[ax] - q.a[ax]));
+					return near.some((d) => d < 0.01) ? undefined : near.find((d) => d < 3);
+				};
+				for (const s of ss) {
+					const d = s.vert ? hug(s, greyV, 0) : hug(s, greyH, 1);
+					expect(d, `${id}→${p.t}：色線貼著灰線走（差 ${d}px）`).toBeUndefined();
 				}
 			}
 			await page.keyboard.press('Escape');
