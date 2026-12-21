@@ -1,26 +1,29 @@
 ---
-// 首頁主視覺：站長女兒的畫，每一層是透明底的圖，按資料（src/data/mascots.ts）擺在一張紙色卡片上。
+// 首頁主視覺：家裡小朋友的畫，每一層是透明底的圖，由資料（src/data/mascots.ts）裡有 scenePos 的角色組成、照陣列順序疊在一張紙色卡片上。
 // 人和房子是真的 <button>；氣球、雲、草是裝飾（alt=""）。互動在 src/scripts/kid.ts。
-import { FAMILY } from '../data/mascots';
-const scene = FAMILY;
+import { HOME_SCENE, sceneLayers } from '../data/mascots';
+const scene = HOME_SCENE;
+const layers = sceneLayers();
 ---
 
 <figure class="kid">
 	<div class="paper" data-kid-scene style={`aspect-ratio:${scene.aspect}`}>
 		{
-			scene.layers.map((l) => {
-				const style = `left:${l.left}%;top:${l.top}%;width:${l.width}%`;
+			layers.map((l) => {
+				const p = l.scenePos;
+				const style = `left:${p.left}%;top:${p.top}%;width:${p.width}%`;
+				const kind = l.kind ?? 'fig';
 				const img = (
 					<span class="m">
 						<img src={l.src} width={l.w} height={l.h} alt="" decoding="async" draggable="false" />
 					</span>
 				);
-				return l.kind === 'fig' ? (
-					<button type="button" class="lay fig" data-fig data-person={l.person ? '' : undefined} aria-label={l.label} style={style}>
+				return kind === 'fig' ? (
+					<button type="button" class="lay fig" data-fig data-person={l.person ? '' : undefined} aria-label={l.label} data-mascot={l.id} data-family={l.family} style={style}>
 						{img}
 					</button>
 				) : (
-					<div class:list={['lay', l.kind === 'bal' && 'bal']} data-bal={l.kind === 'bal' ? '' : undefined} style={style}>
+					<div class:list={['lay', kind === 'bal' && 'bal']} data-bal={kind === 'bal' ? '' : undefined} data-mascot={l.id} data-family={l.family} style={style}>
 						{img}
 					</div>
 				);
@@ -76,8 +79,17 @@ const scene = FAMILY;
 	}
 	.fig {
 		cursor: pointer;
-		min-width: 44px;
 		-webkit-tap-highlight-color: transparent;
+	}
+	/* 小圖（例如房子）的點擊區至少 44px：用透明的擴大區，圖本身維持原畫的大小與位置 */
+	.fig::before {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: max(100%, 44px);
+		height: max(100%, 44px);
+		transform: translate(-50%, -50%);
 	}
 	.fig .m,
 	.bal .m {

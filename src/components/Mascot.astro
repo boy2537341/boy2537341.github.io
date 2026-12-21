@@ -1,9 +1,9 @@
 ---
-// 吉祥物：站長女兒畫的人（第二張畫樓上揮手的那位），貼在一小塊紙色圓角底上當貼紙——三種閱讀模式都看得清楚。
+// 吉祥物：家裡小朋友畫的人（預設是第二張畫樓上揮手的那位）。不墊底、直接放，三種閱讀模式都看得清楚。
 // 介面沿用舊版（mood／size／label／decorative／class）：mood 已沒有對應的表情，收了但忽略，免得既有呼叫壞掉。
-// character 選角色（src/data/mascots.ts 的 SINGLES）；interactive＝文章結尾那種：捲到看得見揮一次、點了再揮（互動在 src/scripts/kid.ts，用它的頁面自己引入）。
+// character 選角色（src/data/mascots.ts 的 id，任一角色都行；沒給＝預設角色）；interactive＝文章結尾那種：捲到看得見揮一次、點了再揮（互動在 src/scripts/kid.ts，用它的頁面自己引入）。
 // 舊的向量版留在 MascotVector.astro（沒人用了，待清）。
-import { DEFAULT_SINGLE, SINGLES } from '../data/mascots';
+import { DEFAULT_CHARACTER, getMascot } from '../data/mascots';
 interface Props {
 	/** 舊介面保留，忽略 */
 	mood?: string;
@@ -18,19 +18,19 @@ interface Props {
 	/** 首屏的圖不要 lazy */
 	eager?: boolean;
 }
-const { size = 44, label, decorative = false, class: className, character = DEFAULT_SINGLE, interactive = false, eager = false } = Astro.props;
-const c = SINGLES[character] ?? SINGLES[DEFAULT_SINGLE];
+const { size = 44, label, decorative = false, class: className, character = DEFAULT_CHARACTER, interactive = false, eager = false } = Astro.props;
+const c = getMascot(character);
 const name = label ?? c.label;
 const loading = eager ? 'eager' : 'lazy';
 ---
 
 {
 	interactive ? (
-		<button type="button" class:list={['mascot', 'stk', 'wv', className]} data-wave aria-label={name} style={`--s:${size}px`}>
+		<button type="button" class:list={['mascot', 'stk', 'wv', className]} data-wave aria-label={name} data-mascot={c.id} style={`--s:${size}px`}>
 			<img src={c.src} width={c.w} height={c.h} alt="" loading={loading} decoding="async" draggable="false" />
 		</button>
 	) : (
-		<span class:list={['mascot', 'stk', className]} role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : name} aria-hidden={decorative ? 'true' : undefined} style={`--s:${size}px`}>
+		<span class:list={['mascot', 'stk', className]} role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : name} aria-hidden={decorative ? 'true' : undefined} data-mascot={c.id} style={`--s:${size}px`}>
 			<img src={c.src} width={c.w} height={c.h} alt="" loading={loading} decoding="async" draggable="false" />
 		</span>
 	)

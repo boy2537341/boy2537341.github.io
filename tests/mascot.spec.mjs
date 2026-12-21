@@ -1,6 +1,6 @@
-// 吉祥物（站長女兒的畫）互動檢查：
+// 吉祥物（家裡小朋友的畫）互動檢查：
 //   首頁四顆按鈕（三個人＋房子）點得到、點了加上動畫狀態 .go 並在結束後拿掉、Tab 與 Enter 可用、圖都載入成功；
-//   prefers-reduced-motion: reduce 時點了不播、閒置計時器也不起；分頁不在前景時計時器停；
+//   prefers-reduced-motion: reduce 時點了不播、閒置計時器不起、不建立任何觀察者；播到一半切成 reduce 會清掉殘留；分頁不在前景時計時器停；
 //   文章結尾捲到才揮一次、只自動揮一次、點了再揮；390 寬不橫向溢出。
 import { test, expect } from '@playwright/test';
 
@@ -9,7 +9,9 @@ const FIGS = ['小房子', '橘色的人', '粉紅色的人', '綠色的人'];
 const MODES = ['paper', 'green', 'night'];
 // 立刻量、不重試：toHaveCount(0)／not.toHaveClass 會自動重試到動畫播完才過，抓不到「不該有卻有」
 const goCount = (page, sel) => page.locator(sel).evaluateAll((els) => els.filter((e) => e.classList.contains('go')).length);
-// 記下 12～20 秒的計時器（閒置扭一下用的），以及有沒有拿 IntersectionObserver 去盯揮手的按鈕
+// 記下 12～20 秒的計時器（閒置扭一下用的），以及有沒有拿 IntersectionObserver 去盯揮手的按鈕或首頁那張畫。
+// 🔴 要在 page.clock.install() 之後才呼叫：init script 照註冊順序跑，時鐘會換掉 setTimeout，先裝的 spy 會被蓋掉、計數恆為 0（恆真斷言）；
+// 正向對照（非 reduce 時必須量到）見「spy 量得到」那支測試。
 const spy = (page) =>
 	page.addInitScript(() => {
 		window.__idle = 0;
@@ -21,7 +23,7 @@ const spy = (page) =>
 		};
 		const ob = IntersectionObserver.prototype.observe;
 		IntersectionObserver.prototype.observe = function (el) {
-			if (el.hasAttribute?.('data-wave')) window.__io++;
+			if (el.hasAttribute?.('data-wave') || el.hasAttribute?.('data-kid-scene')) window.__io++;
 			return ob.call(this, el);
 		};
 	});
@@ -79,7 +81,7 @@ test('首頁：鍵盤 Tab 得到、Enter 觸發、聚焦看得見', async ({ pag
 	expect([...seen].sort()).toEqual([...FIGS].sort());
 });
 
-test('首頁：放著不動時每 12～20 秒最多一個人自己扭一下（只選人、不選房子）', async ({ page }) => {
+test('首頁：放著不動時每 12～20 秒最多一個人自己扭一下', async ({ page }) => {
 	await page.clock.install();
 	await page.goto('/');
 	await page.clock.runFor(11000);
@@ -90,12 +92,34 @@ test('首頁：放著不動時每 12～20 秒最多一個人自己扭一下（�
 	expect(['橘色的人', '粉紅色的人', '綠色的人']).toContain(label);
 });
 
+// 可重現：固定亂數序列，把整段時間內「被扭到的按鈕」都記下來，不靠機率
+test('首頁：自己動只選到人（三個都輪得到）、永遠不選房子', async ({ page }) => {
+	await page.addInitScript(() => {
+		// 每輪抽兩次（挑人、算下次間隔），長度 3 的序列讓「挑人」那次輪流是 .5、.1、.9＝橘、粉紅、綠都輪得到
+		const seq = [0.1, 0.5, 0.9];
+		let i = 0;
+		Math.random = () => seq[i++ % seq.length];
+		window.__picked = [];
+		new MutationObserver((ms) => {
+			for (const m of ms) if (m.target.classList.contains('go') && m.target.matches('button.fig')) window.__picked.push(m.target.getAttribute('aria-label'));
+		}).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+	});
+	await page.clock.install();
+	await page.goto('/');
+	await page.clock.runFor(200000);
+	const picked = await page.evaluate(() => window.__picked);
+	expect(picked.length, '200 秒內至少扭了十幾次').toBeGreaterThanOrEqual(10);
+	expect(picked, '不選房子').not.toContain('小房子');
+	expect([...new Set(picked)].sort()).toEqual(['橘色的人', '粉紅色的人', '綠色的人'].sort());
+});
+
 test('reduced-motion：點了不播動畫、閒置計時器不起', async ({ browser }) => {
 	const ctx = await browser.newContext({ reducedMotion: 'reduce' });
 	const page = await ctx.newPage();
-	await spy(page);
 	await page.clock.install();
+	await spy(page);
 	await page.goto('/');
+	await page.waitForTimeout(300);
 	const b = page.getByRole('button', { name: '綠色的人' });
 	await b.click();
 	expect(await goCount(page, '.hero *')).toBe(0);
@@ -103,7 +127,30 @@ test('reduced-motion：點了不播動畫、閒置計時器不起', async ({ bro
 	await page.clock.runFor(30000);
 	expect(await goCount(page, '.hero *')).toBe(0);
 	expect(await page.evaluate(() => window.__idle), '不起閒置計時器').toBe(0);
+	expect(await page.evaluate(() => window.__io), '首頁那張畫也不建觀察者').toBe(0);
 	await ctx.close();
+});
+
+// 正向對照：同一套 spy 在沒開 reduced-motion 時一定量得到；量不到就代表 spy 壞了（reduced-motion 那支會變成恆真）
+test('spy 量得到：沒開 reduced-motion 時首頁會觀察那張畫、起閒置計時器', async ({ page }) => {
+	await page.clock.install();
+	await spy(page);
+	await page.goto('/');
+	await page.waitForTimeout(300);
+	await page.clock.runFor(1000);
+	expect(await page.evaluate(() => window.__io), '觀察了首頁那張畫').toBe(1);
+	expect(await page.evaluate(() => window.__idle), '起了閒置計時器').toBeGreaterThanOrEqual(1);
+});
+
+test('動畫播到一半切成 reduced-motion：殘留的 .go 立刻清掉，之後點了不播', async ({ page }) => {
+	await page.goto('/');
+	const b = page.getByRole('button', { name: '橘色的人' });
+	await b.click();
+	expect(await goCount(page, '.hero *'), '先播起來').toBeGreaterThanOrEqual(3);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await expect.poll(() => goCount(page, '.hero *'), { timeout: 500 }).toBe(0);
+	await b.click();
+	expect(await goCount(page, '.hero *')).toBe(0);
 });
 
 test('分頁不在前景時計時器停；回到前景才再起', async ({ page }) => {
@@ -142,11 +189,12 @@ test('頁首小圖：三種閱讀模式都在、有尺寸、載入成功', async
 	}
 });
 
-test('其他頁的圖 lazy、首頁頁首小圖不 lazy', async ({ page }) => {
-	await page.goto('/');
-	expect(await page.locator('header .mascot img').getAttribute('loading')).toBe('eager');
+test('頁首小圖在每一頁都不 lazy（在首屏）；只有文章結尾的 lazy', async ({ page }) => {
+	for (const u of ['/', POST, '/blog/', '/about/', '/series/', '/works/']) {
+		await page.goto(u);
+		expect(await page.locator('header .mascot img').getAttribute('loading'), u).toBe('eager');
+	}
 	await page.goto(POST);
-	expect(await page.locator('header .mascot img').getAttribute('loading')).toBe('lazy');
 	expect(await page.locator('.end .mascot img').getAttribute('loading')).toBe('lazy');
 });
 
@@ -173,6 +221,7 @@ test('文章結尾：捲到才揮手，自動只揮一次；點它再揮', async
 test('文章結尾：reduced-motion 時捲到也不揮、點了也不揮', async ({ browser }) => {
 	const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1000, height: 700 } });
 	const page = await ctx.newPage();
+	await page.clock.install();
 	await spy(page);
 	await page.goto(POST);
 	const w = page.locator('.end button[data-wave]');
@@ -199,8 +248,8 @@ test('手機 390 寬：首頁不橫向溢出、整張畫在視窗內', async ({ 
 });
 
 test('頁首／補充框／文章結尾完全不自己動：只有首頁整張畫有閒置計時器', async ({ page }) => {
-	await spy(page);
 	await page.clock.install();
+	await spy(page);
 	await page.goto(POST);
 	await page.clock.runFor(60000);
 	expect(await page.evaluate(() => window.__idle), '文章頁沒有 12～20 秒計時器').toBe(0);
@@ -293,4 +342,52 @@ test('夜間的整張畫改用降明度的紙色，不對圖套濾鏡；紙張�
 	expect(bg.paper.bg).toBe('rgb(246, 241, 232)');
 	expect(bg.green.bg).toBe(bg.paper.bg);
 	expect(bg.night.bg).toBe('rgb(216, 207, 188)');
+});
+
+// 小圖層不被撐大：每一層的顯示寬度占整張畫的比例與資料（style 裡的 width%，由 mascots.ts 產生）一致，容許 1px；點擊區仍 ≥44px
+for (const vw of [390, 320]) {
+	test(`${vw} 寬：每一層顯示寬度占整張畫的比例與資料一致（容許 1px），點擊區 ≥44px`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 800 });
+		await page.goto('/');
+		const r = await page.locator('.hero .paper').evaluate((p) => ({
+			pw: p.clientWidth,
+			layers: [...p.querySelectorAll('.lay')].map((l) => ({ id: l.dataset.mascot, want: parseFloat(l.style.width), got: l.querySelector('img').getBoundingClientRect().width })),
+		}));
+		expect(r.layers.length).toBe(8);
+		for (const l of r.layers) {
+			const gotPct = (l.got / r.pw) * 100;
+			expect(Math.abs(l.got - (l.want / 100) * r.pw), `${l.id} 顯示寬度 ${l.got}px（${gotPct.toFixed(2)}%）應為 ${l.want}%`).toBeLessThanOrEqual(1);
+		}
+		// 命中區：房子（最小的）中心往四邊 22px 內點到的都是它的按鈕
+		const c = await page.getByRole('button', { name: '小房子' }).evaluate((b) => {
+			const r = b.getBoundingClientRect();
+			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+			const hit = (x, y) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label');
+			const q = getComputedStyle(b, '::before');
+			// 左邊 21px 會落在畫裡本來就疊在房子上的綠色的人（原畫就這樣疊），所以只量右、上、下與擴大區的尺寸
+			return { hit: [hit(cx + 21, cy), hit(cx, cy - 21), hit(cx, cy + 21)], qw: parseFloat(q.width), qh: parseFloat(q.height), img: b.querySelector('img').getBoundingClientRect().width };
+		});
+		expect(c.hit, '房子右、上、下 21px 內都點得到').toEqual(['小房子', '小房子', '小房子']);
+		expect(c.qw, '擴大點擊區寬').toBeGreaterThanOrEqual(44);
+		expect(c.qh, '擴大點擊區高').toBeGreaterThanOrEqual(44);
+		const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+		expect(o.sw).toBeLessThanOrEqual(o.cw);
+	});
+}
+
+// 先在一般模式看得到、起了計時器，再切成 reduced-motion：之後不再新起任何閒置計時器，也不會因為切回前景又動起來
+test('一般模式起了計時器之後切成 reduced-motion：不再起計時器、不再動', async ({ page }) => {
+	await page.clock.install();
+	await spy(page);
+	await page.goto('/');
+	await page.waitForTimeout(300);
+	await page.clock.runFor(1000);
+	expect(await page.evaluate(() => window.__idle), '切之前起了計時器').toBeGreaterThanOrEqual(1);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.waitForTimeout(100);
+	const before = await page.evaluate(() => window.__idle);
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	await page.clock.runFor(60000);
+	expect(await page.evaluate(() => window.__idle), '切成 reduce 之後沒有新的計時器').toBe(before);
+	expect(await goCount(page, '.hero *')).toBe(0);
 });
