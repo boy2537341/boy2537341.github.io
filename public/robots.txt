@@ -1,4 +1,28 @@
+# chungyuluo.com：全部公開、全部可以抓。
+# 下面把 AI 相關的爬蟲分三類列出來，寫明都放行（站長 2026-12-21 決定：訓練類也放行）。
+# 這個網站由 GitHub Pages 直接送出，沒有另外一層擋爬蟲的設定，以這個檔為準。
+
 User-agent: *
+Allow: /
+
+# 一、AI 搜尋：替 AI 搜尋建索引，答案裡會附來源連結
+User-agent: OAI-SearchBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+Allow: /
+
+# 二、使用者當下要求的讀取：有人在對話裡貼了這裡的網址，或請助理來查
+User-agent: ChatGPT-User
+User-agent: Claude-User
+User-agent: Perplexity-User
+Allow: /
+
+# 三、模型訓練：把內容收進訓練資料
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: CCBot
+User-agent: Applebot-Extended
 Allow: /
 
 Sitemap: https://chungyuluo.com/sitemap-index.xml

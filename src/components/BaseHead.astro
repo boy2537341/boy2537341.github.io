@@ -8,7 +8,7 @@ import '@fontsource/zen-maru-gothic/500.css';
 import '@fontsource/zen-maru-gothic/700.css';
 import '../styles/global.css';
 import type { ImageMetadata } from 'astro';
-import { AUTHOR, CF_BEACON_TOKEN, LANG, SITE_TITLE } from '../consts';
+import { AUTHOR, CF_BEACON_TOKEN, LANG, LINKEDIN_URL, SITE_TITLE } from '../consts';
 
 interface Props {
 	title: string;
@@ -19,11 +19,13 @@ interface Props {
 	// 文章頁給 publishedTime：og:type 改 article、加發布日期與結構化資料
 	publishedTime?: Date;
 	modifiedTime?: Date;
+	// 文章的「三句話看懂」：有給就放進結構化資料的 abstract
+	summary?: string[];
 }
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 
-const { title, description, image, publishedTime, modifiedTime } = Astro.props;
+const { title, description, image, publishedTime, modifiedTime, summary } = Astro.props;
 // 分享卡片標題：一般頁的 <title> 結尾帶「｜站名」，卡片上站名已由 og:site_name 顯示，這裡拿掉免得重複；首頁（標題就是站名）不動
 const ogTitle = Astro.props.ogTitle ?? (title.endsWith(`｜${SITE_TITLE}`) ? title.slice(0, -(SITE_TITLE.length + 1)) : title);
 // 分享圖：文章有 jpg／png 封面圖（heroImage）用它，否則用全站預設圖 public/og-default.png（1200×630，scripts/make-og-image.mjs 產生）。
@@ -34,20 +36,21 @@ const ogImage = heroOk
 	: { url: new URL('/og-default.png', Astro.site), width: 1200, height: 630, alt: `${SITE_TITLE}：以前只能用想的事，現在跟 AI 動手做就對了。` }   // 替代文字＝圖上的字;
 const isArticle = publishedTime instanceof Date;
 const aboutURL = new URL('/about/', Astro.site);
-// 文章頁的結構化資料（schema.org BlogPosting）：搜尋引擎讀得到標題、日期、作者
+// 文章頁的結構化資料（schema.org BlogPosting）：搜尋引擎與 AI 搜尋讀得到標題、日期、作者、三句摘要
 const jsonLd = isArticle
 	? JSON.stringify({
 			'@context': 'https://schema.org',
 			'@type': 'BlogPosting',
 			headline: ogTitle,
 			description,
+			...(summary && summary.length ? { abstract: summary.join('') } : {}),
 			datePublished: publishedTime.toISOString(),
 			...(modifiedTime ? { dateModified: modifiedTime.toISOString() } : {}),
 			inLanguage: LANG,
 			url: canonicalURL.href,
 			mainEntityOfPage: canonicalURL.href,
 			image: ogImage.url.href,
-			author: { '@type': 'Person', name: AUTHOR, url: aboutURL.href },
+			author: { '@type': 'Person', name: AUTHOR, url: aboutURL.href, sameAs: [LINKEDIN_URL] },
 		}).replace(/</g, '\\u003c')
 	: null;
 // 流量分析只在正式網域載入：本機預覽、PR 檢查的版面測試都不送資料，也不必連外。
