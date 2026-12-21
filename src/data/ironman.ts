@@ -38,4 +38,5 @@ export const IRONMAN: IronmanDay[] = [
 	{ day: 30, title: "30 天寫完我的 AI 管家——成本、數據與下一步", url: "https://ithelp.ithome.com.tw/articles/10404363" },
 	{ day: 31, title: "跟一個管家過日子的第一個月——券商 API、一條過期的規則、一支還沒配對的手錶", url: "https://ithelp.ithome.com.tw/articles/10413705", bonus: true },
 	{ day: 32, title: "一座只有一個人的 AI 軟體工廠——卡片、閘門與預算", url: "https://ithelp.ithome.com.tw/articles/10425004", bonus: true },
+	{ day: 33, title: "這個系列寫到這裡——之後的，在自己的網站", url: "https://ithelp.ithome.com.tw/articles/10426006", bonus: true },
 ];
