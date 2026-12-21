@@ -17,20 +17,25 @@ document.querySelectorAll<HTMLElement>('[data-kid-scene]').forEach((scene) => {
 		play(b);
 		all('[data-bal]').forEach(play);
 	});
+	// 只有首頁這張畫會自己動：12～20 秒最多一個人；畫離開視窗、分頁在背景、reduced-motion 都不起計時器
 	let t = 0;
+	let seen = false;
 	const stop = () => clearTimeout(t);
 	const start = () => {
 		stop();
-		if (mq.matches || document.hidden) return;
+		if (mq.matches || document.hidden || !seen) return;
 		t = window.setTimeout(() => {
 			const p = all('[data-person]');
 			play(p[Math.floor(Math.random() * p.length)]);
 			start();
-		}, 6000 + Math.random() * 4000);
+		}, 12000 + Math.random() * 8000);
 	};
 	document.addEventListener('visibilitychange', start);
 	mq.addEventListener('change', start);
-	start();
+	new IntersectionObserver((es) => {
+		seen = es[es.length - 1].isIntersecting;
+		start();
+	}).observe(scene);
 });
 
 document.querySelectorAll<HTMLElement>('[data-wave]').forEach((el) => {

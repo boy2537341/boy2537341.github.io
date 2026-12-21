@@ -9,14 +9,14 @@ const FIGS = ['小房子', '橘色的人', '粉紅色的人', '綠色的人'];
 const MODES = ['paper', 'green', 'night'];
 // 立刻量、不重試：toHaveCount(0)／not.toHaveClass 會自動重試到動畫播完才過，抓不到「不該有卻有」
 const goCount = (page, sel) => page.locator(sel).evaluateAll((els) => els.filter((e) => e.classList.contains('go')).length);
-// 記下 6～10 秒的計時器（閒置扭一下用的），以及有沒有拿 IntersectionObserver 去盯揮手的按鈕
+// 記下 12～20 秒的計時器（閒置扭一下用的），以及有沒有拿 IntersectionObserver 去盯揮手的按鈕
 const spy = (page) =>
 	page.addInitScript(() => {
 		window.__idle = 0;
 		window.__io = 0;
 		const st = window.setTimeout;
 		window.setTimeout = (f, d, ...a) => {
-			if (d >= 6000 && d <= 10000) window.__idle++;
+			if (d >= 12000 && d <= 20000) window.__idle++;
 			return st(f, d, ...a);
 		};
 		const ob = IntersectionObserver.prototype.observe;
@@ -79,12 +79,13 @@ test('首頁：鍵盤 Tab 得到、Enter 觸發、聚焦看得見', async ({ pag
 	expect([...seen].sort()).toEqual([...FIGS].sort());
 });
 
-test('首頁：放著不動時每 6～10 秒有一個人自己扭一下（只選人、不選房子）', async ({ page }) => {
+test('首頁：放著不動時每 12～20 秒最多一個人自己扭一下（只選人、不選房子）', async ({ page }) => {
 	await page.clock.install();
 	await page.goto('/');
-	await page.clock.runFor(5000);
-	expect(await goCount(page, '.hero *')).toBe(0);
-	await page.clock.runFor(5500); // 累計 10.5 秒，必過一輪
+	await page.clock.runFor(11000);
+	expect(await goCount(page, '.hero *'), '12 秒前不動').toBe(0);
+	await page.clock.runFor(9500); // 累計 20.5 秒，必過一輪
+	expect(await goCount(page, '.hero button.fig'), '最多一個人').toBe(1);
 	const label = await page.locator('.hero button.go').first().getAttribute('aria-label');
 	expect(['橘色的人', '粉紅色的人', '綠色的人']).toContain(label);
 });
@@ -118,8 +119,8 @@ test('分頁不在前景時計時器停；回到前景才再起', async ({ page 
 		Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
 		document.dispatchEvent(new Event('visibilitychange'));
 	});
-	await page.clock.runFor(10500);
-	await expect(page.locator('.hero button.go')).toHaveCount(1);
+	await page.clock.runFor(20500);
+	expect(await goCount(page, '.hero button.fig')).toBe(1);
 });
 
 test('頁首小圖：三種閱讀模式都在、有尺寸、載入成功', async ({ page }) => {
@@ -130,12 +131,14 @@ test('頁首小圖：三種閱讀模式都在、有尺寸、載入成功', async
 		const r = await page.locator('header .mascot').evaluate((e) => {
 			const i = e.querySelector('img');
 			const b = e.getBoundingClientRect();
-			return { w: b.width, h: b.height, ok: i.complete && i.naturalWidth > 0, bg: getComputedStyle(e).backgroundColor };
+			const ib = i.getBoundingClientRect();
+			return { w: b.width, h: b.height, ih: ib.height, ok: i.complete && i.naturalWidth > 0, bg: getComputedStyle(e).backgroundColor };
 		});
 		expect(r.w, m).toBeGreaterThanOrEqual(28);
 		expect(r.h, m).toBeGreaterThanOrEqual(28);
 		expect(r.ok, m).toBe(true);
-		expect(r.bg, `${m} 貼紙底是紙色`).toBe('rgb(246, 241, 232)');
+		expect(r.bg, `${m} 不墊貼紙底`).toBe('rgba(0, 0, 0, 0)');
+		expect(r.ih, `${m} 圖本身有尺寸`).toBeGreaterThanOrEqual(24);
 	}
 });
 
@@ -193,4 +196,101 @@ test('手機 390 寬：首頁不橫向溢出、整張畫在視窗內', async ({ 
 		expect(b.x).toBeGreaterThanOrEqual(0);
 		expect(b.x + b.width).toBeLessThanOrEqual(390);
 	}
+});
+
+test('頁首／補充框／文章結尾完全不自己動：只有首頁整張畫有閒置計時器', async ({ page }) => {
+	await spy(page);
+	await page.clock.install();
+	await page.goto(POST);
+	await page.clock.runFor(60000);
+	expect(await page.evaluate(() => window.__idle), '文章頁沒有 12～20 秒計時器').toBe(0);
+	expect(await goCount(page, 'header .mascot, .end button, .mascot'), '沒有東西在動').toBe(0);
+});
+
+test('首頁：畫離開視窗就停計時器，捲回來才再起', async ({ page }) => {
+	await page.clock.install();
+	await page.goto('/');
+	await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+	await page.waitForTimeout(300);
+	await page.clock.runFor(60000);
+	expect(await goCount(page, '.hero button.fig'), '看不到時不動').toBe(0);
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await page.waitForTimeout(300);
+	await page.clock.runFor(20500);
+	expect(await goCount(page, '.hero button.fig')).toBe(1);
+});
+
+// 構圖：各層照原畫座標（百分比，來自切圖時量到的 meta）等比放回，不對齊、不等高、不置中
+const ORIG = {
+	cloud: [0, 2.69, 100], balloonL: [6.02, 24.68, 12], balloonR: [91.03, 12.67, 7.76], grass: [0, 77.65, 95.03],
+	house: [76.28, 53.34, 11.02], orange: [18.01, 45.32, 22.01], pink: [38.28, 42.01, 17.74], green: [51.28, 39.99, 27.02],
+};
+test('首頁整張畫：每一層都在原畫座標上（動畫全關）', async ({ browser }) => {
+	const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } });
+	const page = await ctx.newPage();
+	await page.goto('/');
+	const r = await page.locator('.hero .paper').evaluate((p) => {
+		const pb = p.getBoundingClientRect();
+		const L = pb.left + p.clientLeft, T = pb.top + p.clientTop;
+		return [...p.querySelectorAll('img')].map((i) => {
+			const b = i.getBoundingClientRect();
+			return { src: i.getAttribute('src'), left: ((b.left - L) / p.clientWidth) * 100, top: ((b.top - T) / p.clientHeight) * 100, width: (b.width / p.clientWidth) * 100 };
+		});
+	});
+	expect(r.length).toBe(8);
+	for (const x of r) {
+		const k = x.src.match(/\/(\w+)\.webp/)[1];
+		const [l, t, w] = ORIG[k];
+		expect(Math.abs(x.left - l), k + ' left').toBeLessThan(0.3);
+		expect(Math.abs(x.top - t), k + ' top').toBeLessThan(0.3);
+		expect(Math.abs(x.width - w), k + ' width').toBeLessThan(0.3);
+	}
+	await ctx.close();
+});
+
+test('紙偶動畫：分格（steps）、時間照規格；定位在外層、動畫只在內層', async ({ page }) => {
+	await page.goto('/');
+	const b = page.getByRole('button', { name: '橘色的人' });
+	await b.click();
+	const q = await page.evaluate(() => {
+		const g = (e) => { const c = getComputedStyle(e); return { name: c.animationName, dur: c.animationDuration, fn: c.animationTimingFunction }; };
+		const fig = document.querySelector('.hero button.fig.go');
+		const bal = document.querySelector('.hero .bal.go');
+		return { fig: g(fig), figIn: g(fig.querySelector('.m')), bal: g(bal), balIn: g(bal.querySelector('.m')) };
+	});
+	expect(q.fig.name, '外層（定位）不放動畫').toBe('none');
+	expect(q.bal.name).toBe('none');
+	expect(q.figIn.dur).toBe('0.54s');
+	expect(q.balIn.dur).toBe('1.5s');
+	for (const k of ['figIn', 'balIn']) {
+		expect(q[k].name).not.toBe('none');
+		expect(q[k].fn, k + ' 分格').toMatch(/^steps\(1(, (end|jump-end))?\)$/);
+	}
+	await page.goto(POST);
+	const w = page.locator('.end button[data-wave]');
+	await w.scrollIntoViewIfNeeded();
+	await w.click();
+	const wv = await w.locator('img').evaluate((i) => { const c = getComputedStyle(i); return [c.animationDuration, c.animationTimingFunction]; });
+	expect(wv[0]).toBe('0.8s');
+	expect(wv[1]).toMatch(/^steps\(1(, (end|jump-end))?\)$/);
+});
+
+test('舊的向量吉祥物不再出現在任何頁面', async ({ page }) => {
+	for (const u of ['/', POST, '/blog/', '/about/', '/series/', '/works/']) {
+		await page.goto(u);
+		expect(await page.locator('svg.mascot, [data-mood]').count(), u).toBe(0);
+	}
+});
+
+test('夜間的整張畫改用降明度的紙色，不對圖套濾鏡；紙張與豆沙綠同一張紙', async ({ page }) => {
+	await page.goto('/');
+	const bg = {};
+	for (const m of MODES) {
+		await page.evaluate((m) => window.__readmode.set(m), m);
+		bg[m] = await page.locator('.hero .paper').evaluate((p) => ({ bg: getComputedStyle(p).backgroundColor, f: [...p.querySelectorAll('*')].map((e) => getComputedStyle(e).filter).filter((x) => x !== 'none') }));
+		expect(bg[m].f, m + ' 沒有濾鏡').toEqual([]);
+	}
+	expect(bg.paper.bg).toBe('rgb(246, 241, 232)');
+	expect(bg.green.bg).toBe(bg.paper.bg);
+	expect(bg.night.bg).toBe('rgb(216, 207, 188)');
 });

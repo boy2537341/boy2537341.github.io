@@ -10,7 +10,11 @@ const scene = FAMILY;
 		{
 			scene.layers.map((l) => {
 				const style = `left:${l.left}%;top:${l.top}%;width:${l.width}%`;
-				const img = <img src={l.src} width={l.w} height={l.h} alt="" decoding="async" draggable="false" />;
+				const img = (
+					<span class="m">
+						<img src={l.src} width={l.w} height={l.h} alt="" decoding="async" draggable="false" />
+					</span>
+				);
 				return l.kind === 'fig' ? (
 					<button type="button" class="lay fig" data-fig data-person={l.person ? '' : undefined} aria-label={l.label} style={style}>
 						{img}
@@ -33,11 +37,20 @@ const scene = FAMILY;
 		margin: 0;
 		width: 100%;
 	}
+	/* 紙張、豆沙綠兩種模式同一張紙色；夜間改降明度的紙色（只換底色，不對圖套任何濾鏡）。沒選過時跟系統深色，和全站一樣 */
+	:global(:root[data-read='night']) .paper {
+		--kpaper: #d8cfbc;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-read])) .paper {
+			--kpaper: #d8cfbc;
+		}
+	}
 	/* 紙色固定、三種閱讀模式都一樣：黑色的頭髮才不會在深色底上看不見 */
 	.paper {
 		position: relative;
 		width: 100%;
-		background: #f6f1e8;
+		background: var(--kpaper, #f6f1e8);
 		border: 1.5px solid #3a2f28;
 		border-radius: 6px;
 		overflow: hidden;
@@ -51,6 +64,9 @@ const scene = FAMILY;
 		border: 0;
 		background: none;
 	}
+	.m {
+		display: block;
+	}
 	.lay img {
 		display: block;
 		width: 100%;
@@ -60,9 +76,12 @@ const scene = FAMILY;
 	}
 	.fig {
 		cursor: pointer;
-		transform-origin: 50% 100%;
 		min-width: 44px;
 		-webkit-tap-highlight-color: transparent;
+	}
+	.fig .m,
+	.bal .m {
+		transform-origin: 50% 100%;
 	}
 	.fig:focus-visible {
 		outline: 3px solid #3a2f28;
@@ -77,14 +96,12 @@ const scene = FAMILY;
 		border: 2px solid #f6f1e8;
 		pointer-events: none;
 	}
-	.bal {
-		transform-origin: 50% 100%;
+	/* 紙偶：steps(1, end) 分格，每一格停住，不補間。定位在外層（.lay 的 left/top），動畫只動內層 .m，transform 蓋不掉位置 */
+	.fig.go .m {
+		animation: kjump 0.54s steps(1, end);
 	}
-	.fig.go {
-		animation: kjump 0.95s ease;
-	}
-	.bal.go {
-		animation: ksway 1.5s ease-in-out;
+	.bal.go .m {
+		animation: ksway 1.5s steps(1, end);
 	}
 	figcaption {
 		margin-top: 8px;
@@ -92,29 +109,54 @@ const scene = FAMILY;
 		color: var(--heroInk);
 		text-align: center;
 	}
+	/* 七格：上跳 5～8% 自身高度、轉 2～4°，落地那格最多 scale(1.02, .98)，不壓扁 */
 	@keyframes kjump {
-		15% {
-			transform: scale(1.06, 0.92);
+		0% {
+			transform: translateY(-5%) rotate(-2deg);
 		}
-		40% {
-			transform: translateY(-9%) rotate(-5deg);
+		14% {
+			transform: translateY(-8%) rotate(3deg);
 		}
-		62% {
-			transform: translateY(-3%) rotate(5deg);
+		28% {
+			transform: translateY(-7%) rotate(-4deg);
 		}
-		82% {
-			transform: scale(1.03, 0.96);
+		43% {
+			transform: translateY(-5%) rotate(3deg);
+		}
+		57% {
+			transform: translateY(-2%) rotate(-2deg);
+		}
+		71% {
+			transform: scale(1.02, 0.98);
+		}
+		86% {
+			transform: rotate(1deg);
+		}
+		100% {
+			transform: none;
 		}
 	}
 	@keyframes ksway {
-		25% {
-			transform: rotate(3.5deg);
-		}
-		60% {
-			transform: rotate(-3deg);
-		}
-		85% {
+		0% {
 			transform: rotate(1.5deg);
+		}
+		16% {
+			transform: rotate(-1.5deg);
+		}
+		33% {
+			transform: rotate(1.8deg);
+		}
+		50% {
+			transform: rotate(-1deg);
+		}
+		66% {
+			transform: rotate(1.2deg);
+		}
+		83% {
+			transform: rotate(-0.5deg);
+		}
+		100% {
+			transform: none;
 		}
 	}
 </style>
