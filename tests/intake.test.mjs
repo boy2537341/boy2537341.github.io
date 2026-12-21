@@ -1,7 +1,7 @@
 // node --test tests/*.test.mjs
 // 取稿送審的單元測試：純函式、拒收日誌不洩 slug、EXIF 去除，以及用注入的假執行器跑一遍 main 的 create 路徑。
 // 詞條與權杖一律用自造假值。
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -1454,5 +1454,54 @@ test('B：三次嘗試（main 的重試）各自有獨立逾時，不共用同�
 		assert.deepEqual(out, ['步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）']);
 	} finally {
 		await srv.close();
+	}
+});
+
+// ---------- 該補 C：main 的預設等待時間與預設 sleep 怎麼接上 ----------
+
+test('C：不注入 retryDelayMs／sleep 時，第二次取金鑰前用預設 sleep 等滿 META_RETRY_DELAY_MS 才再試（假時鐘，不真的等）', async () => {
+	mock.timers.enable({ apis: ['setTimeout'] });
+	try {
+		const flush = () => new Promise((r) => setImmediate(r)); // setImmediate 沒被假時鐘接管
+		let n = 0;
+		const fetchMeta = async () => {
+			n++;
+			if (n === 1) throw new Error('meta');
+			return META();
+		};
+		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+		const done = main({ run, env: BASE_ENV, log: () => {}, fetchMeta, siteDir: newSite(), pkgDir: ROOT });
+		await flush();
+		assert.equal(n, 1, '第一次失敗後應該在等，不能馬上再試');
+		mock.timers.tick(META_RETRY_DELAY_MS - 1);
+		await flush();
+		assert.equal(n, 1, `還差 1ms，不該再試（預設等待沒用常數，或比常數短）`);
+		mock.timers.tick(1);
+		await flush();
+		assert.equal(n, 2, '等滿預設時間後才再試（預設 sleep 倍率錯了就到不了）');
+		assert.equal(await done, 0);
+	} finally {
+		mock.timers.reset();
+	}
+});
+
+test('C：預設路徑第三次前不再等（只等一次）；三次都失敗仍 exit 1', async () => {
+	mock.timers.enable({ apis: ['setTimeout'] });
+	try {
+		const flush = () => new Promise((r) => setImmediate(r));
+		let n = 0;
+		const fetchMeta = async () => {
+			n++;
+			throw new Error('meta');
+		};
+		const { run } = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' } });
+		const done = main({ run, env: BASE_ENV, log: () => {}, fetchMeta, siteDir: newSite(), pkgDir: ROOT });
+		await flush();
+		mock.timers.tick(META_RETRY_DELAY_MS);
+		await flush();
+		assert.equal(n, 3, '一次等待後，第二、三次應連續嘗試');
+		assert.equal(await done, 1);
+	} finally {
+		mock.timers.reset();
 	}
 });
