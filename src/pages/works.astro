@@ -1,0 +1,68 @@
+---
+import { CLAUDE_PROFILE_URL } from '../consts';
+import { WORKS } from '../data/works';
+import Page from '../layouts/Page.astro';
+
+const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
+---
+
+<Page title="成品｜駱忠宇 Chung-Yu Luo" description="和 Claude 一起做、發布在 Claude 上的互動頁面。">
+	<h1>成品</h1>
+	<p>和 Claude 一起做、發布在 Claude 上的互動頁面。點標題會開到 claude.ai，不用登入就能看。</p>
+
+	<ul class="works">
+		{
+			works.map((w) => (
+				<li>
+					<a class="title" href={w.url} target="_blank" rel="noopener">
+						{w.title}
+					</a>
+					<p class="desc">{w.description}</p>
+					<p class="meta">
+						<time datetime={w.published}>{w.published}</time>
+						{w.post && (
+							<>
+								{' · 相關文章：'}
+								<a href={w.post.href}>{w.post.label}</a>
+							</>
+						)}
+					</p>
+				</li>
+			))
+		}
+	</ul>
+
+	<p class="more">
+		全部成品也列在我的 <a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude 個人檔案</a>。
+	</p>
+</Page>
+
+<style>
+	.works {
+		list-style: none;
+		padding: 0;
+		margin: 1.5rem 0;
+	}
+	.works li {
+		padding: 1rem 0;
+		border-top: 1px solid var(--rule);
+	}
+	.works li:last-child {
+		border-bottom: 1px solid var(--rule);
+	}
+	.title {
+		font-family: var(--hand);
+		font-size: 1.25rem;
+	}
+	.desc {
+		margin: 0.4rem 0 0.3rem;
+	}
+	.meta {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.88rem;
+	}
+	.more {
+		color: var(--ink-soft);
+	}
+</style>
