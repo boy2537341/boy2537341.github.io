@@ -363,3 +363,28 @@ for (const w of [1280, 1440]) {
 		expect(r.sw).toBeLessThanOrEqual(w);
 	});
 }
+
+for (const [w, h] of [[1280, 900], [1440, 900], [1366, 768]]) {
+	test(`互動架構圖 @${w}×${h}：捲到中間的階段時，圖停在頁首下面，階段切換鈕沒被頁首蓋住、點得到`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.setViewportSize({ width: w, height: h });
+		await page.goto(POST);
+		await page.evaluate(() => document.fonts.ready);
+		await page.locator('#as-figbar button[data-s="2"]').click();
+		await expect(page.locator('#as-figbar button[data-s="2"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 10000 });
+		await page.waitForTimeout(300);
+		const r = await page.evaluate(() => {
+			const header = document.querySelector('header .bar, header.bar, .bar').getBoundingClientRect();
+			const fig = document.querySelector('.arch-story .as-fig').getBoundingClientRect();
+			const hits = [...document.querySelectorAll('#as-figbar button')].map((b) => {
+				const q = b.getBoundingClientRect();
+				return document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b;
+			});
+			return { headerBottom: header.bottom, figTop: fig.top, hits };
+		});
+		expect(r.figTop).toBeGreaterThanOrEqual(r.headerBottom);
+		expect(r.hits).toEqual([true, true, true, true, true]);
+		// 真的點得到：不經程式捲動，直接點第 4 階段
+		await page.locator('#as-figbar button[data-s="3"]').click({ trial: true, timeout: 3000 });
+	});
+}
