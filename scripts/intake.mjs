@@ -505,10 +505,12 @@ export function defaultRun(cmd, args, opts = {}) {
 // 帶 App 權杖取（額度算在權杖上；匿名請求與別人共用 runner 出口 IP 的每小時 60 次額度，容易被限流）。同一個官方來源。
 export const META_TIMEOUT_MS = 15_000; // 單次請求上限：沒有它，連上不回應要 303 秒才放棄，三次會撞 job 的 15 分鐘上限
 export const META_RETRY_DELAY_MS = 1500;
-export async function defaultMeta({ token } = {}, fetchImpl = fetch) {
+export const META_URL = 'https://api.github.com/meta';
+// 第三個參數只給測試注入（本機假伺服器＋短逾時）；正式呼叫不傳，用上面的常數。每次呼叫各建一個新 signal（重試不共用）
+export async function defaultMeta({ token } = {}, fetchImpl = fetch, { url = META_URL, timeoutMs = META_TIMEOUT_MS } = {}) {
 	const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'blog-intake' };
 	if (token) headers.Authorization = `Bearer ${token}`;
-	const res = await fetchImpl('https://api.github.com/meta', { headers, signal: AbortSignal.timeout(META_TIMEOUT_MS) });
+	const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
 	if (!res.ok) throw new Error('meta');
 	return res.json();
 }
