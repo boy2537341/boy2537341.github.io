@@ -1,6 +1,6 @@
 ---
 // 鐵人賽 30 天地圖：每格連到 iThome 那一天的文章。
-// 有 JavaScript：點一下先在下方顯示標題（格子變紅），同一格再點一次才開文章；沒有 JavaScript：格子就是一般連結。
+// 有 JavaScript：點一下先在下方顯示標題（格子變色），同一格再點一次才開文章；沒有 JavaScript：格子就是一般連結。
 // title／url 為 null 的那天只留虛線空格；完賽後的番外（bonus）另起一列。
 import { IRONMAN } from '../data/ironman';
 
@@ -44,7 +44,7 @@ const label = (d: { day: number; bonus?: boolean }) => `Day ${d.day}${d.bonus ? 
 	{
 		bonus.length > 0 && (
 			<>
-				<p class="bonus-label hand">番外</p>
+				<p class="bonus-label disp">番外</p>
 				<div class="grid">
 					{bonus.map((d) => (
 						<a
@@ -64,7 +64,7 @@ const label = (d: { day: number; bonus?: boolean }) => `Day ${d.day}${d.bonus ? 
 			</>
 		)
 	}
-	<p class="pick hand" aria-live="polite">
+	<p class="pick disp" aria-live="polite">
 		<a href={first.url} target="_blank" rel="noopener" data-pick-link>{label(first)}：{first.title}</a>
 	</p>
 </section>
@@ -87,15 +87,15 @@ const label = (d: { day: number; bonus?: boolean }) => `Day ${d.day}${d.bonus ? 
 
 <style>
 	.series-map {
-		margin: 2.5rem 0 1rem;
+		margin: 0;
 	}
 	.series-map h2 {
 		margin: 0 0 0.8rem;
-		font-size: 1.3rem;
+		font-size: 1.4rem;
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
 		gap: 6px;
 	}
 	.cell {
@@ -103,36 +103,44 @@ const label = (d: { day: number; bonus?: boolean }) => `Day ${d.day}${d.bonus ? 
 		align-items: center;
 		justify-content: center;
 		height: 44px;
-		border: 1.5px solid #cfcfcf;
-		border-radius: 4px;
-		background: var(--paper);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--card);
 		color: var(--ink);
-		font-size: 0.85rem;
+		font-size: 0.88rem;
 		line-height: 1;
 		text-decoration: none;
 	}
+	/* 照設計稿：寫完的那幾天整格上主色；目前選中的那一格換成暖橘（顏色之外再加粗外框，不只靠顏色分辨） */
+	a.cell {
+		border-color: var(--acc);
+		background: var(--acc);
+		color: var(--card);
+	}
 	a.cell:hover {
-		border-color: var(--pen);
-		color: var(--pen);
+		border-color: var(--acc2);
+		text-decoration: none;
 	}
 	a.cell.on {
-		border-color: var(--pen);
-		background: var(--pen);
-		color: #fff;
+		border-color: #2b1e05;
+		background: var(--acc2);
+		color: #2b1e05;
+		font-weight: 700;
+		box-shadow: 0 0 0 2px var(--acc2);
 	}
 	.cell.off {
 		border-style: dashed;
-		color: #9a9a9a;
+		color: var(--soft);
 	}
 	.bonus-label {
 		margin: 0.9rem 0 0.4rem;
 		font-size: 1rem;
-		color: var(--muted);
+		color: var(--soft);
 	}
 	.pick {
 		min-height: 3.2em;
 		margin: 0.8rem 0 0;
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 		line-height: 1.5;
 	}
 	@media (min-width: 600px) {

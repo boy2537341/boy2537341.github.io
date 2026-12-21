@@ -1,6 +1,6 @@
 ---
 // 把架構演變圖放進文章裡（文章 ai-butler-architecture 用）。
-// 桌機（≥1100px）：左邊是五個階段的文字，右邊的圖黏在畫面上，讀到哪個階段圖就切到哪個階段。
+// 桌機（≥1280px，右側還要留位置給文章目錄）：左邊是五個階段的文字，右邊的圖黏在畫面上，讀到哪個階段圖就切到哪個階段。
 // 手機與中間寬度：每個階段的段落裡各放一張直排的區塊圖，點區塊就地展開元件與說明。
 // 資料同一份：architecture-data.json。上線位置（若採用）：src/components/ArchitectureStory.astro。
 import data from '../data/architecture-data.json';
@@ -11,7 +11,7 @@ import data from '../data/architecture-data.json';
 	<noscript>
 		{data.stages.map((s, i) => (
 			<section>
-				<h3>{i + 1}. {s.n}</h3>
+				<h3 id={`as-h${i}`}>{i + 1}. {s.n}</h3>
 				<p>{s.when}</p>
 				<p>{s.d}</p>
 			</section>
@@ -23,7 +23,7 @@ import data from '../data/architecture-data.json';
 			<svg class="as-links" id="as-links" aria-hidden="true"></svg>
 			<div class="as-cols" id="as-cols"></div>
 		</div>
-		<p class="as-hint">紅色底線是這個階段新加的；箭頭是幾條主要的路徑；點元件看說明。</p>
+		<p class="as-hint">色線是這個階段新加的；箭頭是幾條主要的路徑；點元件看說明。</p>
 		<div class="as-pop" id="as-pop" hidden></div>
 	</div>
 	<script type="application/json" id="as-data" set:html={JSON.stringify(data)}></script>
@@ -31,13 +31,15 @@ import data from '../data/architecture-data.json';
 
 <style is:global>
 	.arch-story {
-		--as-ink: var(--ink, #1d1d1f);
-		--as-mute: var(--muted, #5c5c5c);
-		--as-bg: var(--paper, #ffffff);
-		--as-soft: var(--code-bg, #f3f3f3);
-		--as-rule: var(--rule, #e4e4e4);
-		--as-red: var(--pen, #c8321e);
-		--as-line: #7d858c;
+		--as-ink: var(--ink);
+		--as-mute: var(--soft);
+		--as-bg: var(--card);
+		--as-soft: var(--tag);
+		--as-rule: var(--line);
+		--as-red: var(--acc);
+		--as-red-text: var(--acc-text);
+		--as-on: var(--card);
+		--as-line: var(--soft);
 		color: var(--as-ink);
 		margin: 2rem 0;
 	}
@@ -97,7 +99,7 @@ import data from '../data/architecture-data.json';
 		font-size: 15px;
 	}
 	.arch-story .as-dl dt {
-		color: var(--as-red);
+		color: var(--as-red-text);
 		font-size: 13px;
 		font-weight: 700;
 		margin-top: 8px;
@@ -171,7 +173,7 @@ import data from '../data/architecture-data.json';
 		padding: 2px 4px;
 		border-radius: 8px;
 		background: var(--as-red);
-		color: #fff;
+		color: var(--as-on);
 	}
 	.arch-story .as-lb[aria-expanded='true'] {
 		outline: 2px solid var(--as-ink);
@@ -223,7 +225,7 @@ import data from '../data/architecture-data.json';
 	.arch-story .as-chip.as-on {
 		background: var(--as-red);
 		border-color: var(--as-red);
-		color: #fff;
+		color: var(--as-on);
 	}
 	.arch-story .as-chip.as-nb {
 		border-color: var(--as-red);
@@ -233,15 +235,15 @@ import data from '../data/architecture-data.json';
 	}
 
 	/* ── 桌機：左文右圖，圖黏住 */
-	@media (min-width: 1100px) {
+	/* 1280 起才用左文右圖：文章頁右側還要留給目錄（≥1000px），再窄就用直排區塊圖 */
+	@media (min-width: 1280px) {
 		.arch-story {
 			position: relative;
-			left: 50%;
-			transform: translateX(-50%);
-			width: min(1280px, calc(100vw - 40px));
+			width: 100%;
 			display: grid;
-			grid-template-columns: 440px minmax(0, 1fr);
-			gap: 36px;
+			/* 圖要夠寬，五欄的名稱才不會擠到換行：文字欄收窄，其餘都給圖 */
+			grid-template-columns: minmax(250px, 27%) minmax(0, 1fr);
+			gap: 26px;
 			align-items: start;
 		}
 		.arch-story .as-layer,
@@ -324,7 +326,7 @@ import data from '../data/architecture-data.json';
 			position: relative;
 			display: grid;
 			grid-template-columns: repeat(5, minmax(0, 1fr));
-			gap: 30px;
+			gap: 22px;
 		}
 		.arch-story .as-col h3 {
 			font-size: 12px;
@@ -343,8 +345,15 @@ import data from '../data/architecture-data.json';
 		.arch-story .as-blk > b {
 			display: block;
 			font-size: 14px;
-			line-height: 1.2;
+			line-height: 1.25;
 			margin: 0 0 6px;
+		}
+		/* 名稱換行：中文詞不從中間斷（keep-all），只在空格或括號前換；真的放不下才硬斷 */
+		.arch-story .as-blk > b,
+		.arch-story .as-blk .as-chip {
+			word-break: keep-all;
+			overflow-wrap: anywhere;
+			text-wrap: balance;
 		}
 		.arch-story .as-blk.as-off {
 			opacity: 0;
@@ -359,7 +368,8 @@ import data from '../data/architecture-data.json';
 		.arch-story .as-blk .as-chip {
 			background: var(--as-soft);
 			border-color: transparent;
-			font-size: 12.5px;
+			font-size: 13px;
+			line-height: 1.3;
 			padding: 4px 6px;
 			min-height: 26px;
 		}
@@ -368,7 +378,7 @@ import data from '../data/architecture-data.json';
 		}
 		.arch-story .as-blk .as-chip.as-on {
 			background: var(--as-red);
-			color: #fff;
+			color: var(--as-on);
 		}
 		.arch-story .as-blk .as-chip.as-nb {
 			border-color: var(--as-red);
@@ -425,6 +435,8 @@ import data from '../data/architecture-data.json';
 		const $ = (id) => document.getElementById(id);
 		const D = JSON.parse($('as-data').textContent);
 		const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+		// 圖上的名稱：在全形左括號前放一個可換行點；配合 CSS 的 keep-all，中文詞不會從中間斷開
+		const lab = (s) => esc(s).replace(/（/g, '<wbr>（');
 		const root = $('as-root');
 		const node = Object.fromEntries(D.nodes.map((n) => [n.id, n]));
 		const colOf = {};
@@ -438,7 +450,7 @@ import data from '../data/architecture-data.json';
 		const firstStage = {};
 		D.stages.forEach((s, i) => s.add.forEach((id) => (firstStage[id] = i)));
 		const liveEdges = (st) => D.edges.filter((e) => sets[st].has(e.f) && sets[st].has(e.t));
-		const wide = () => matchMedia('(min-width:1100px)').matches;
+		const wide = () => matchMedia('(min-width:1280px)').matches;
 
 		// 元件說明（兩種版面共用）：問題、設計、權責、往外與進來的連線
 		function detail(id, st) {
@@ -466,12 +478,12 @@ import data from '../data/architecture-data.json';
 					return `<div class="as-row"><span class="as-rl">${esc(c.t)}</span>${cells.join('')}</div>`;
 				})
 				.join('');
-			return `<div class="as-layer" role="group" aria-label="第 ${st + 1} 階段的區塊">${rows}</div><p class="as-lkey">${st > 0 ? '紅框是這個階段新出現的區塊，紅色數字是既有區塊多了幾個元件。' : ''}點區塊看裡面有什麼。</p><div class="as-open" id="as-open-${st}" hidden></div>`;
+			return `<div class="as-layer" role="group" aria-label="第 ${st + 1} 階段的區塊">${rows}</div><p class="as-lkey">${st > 0 ? '色框是這個階段新出現的區塊，色字數字是既有區塊多了幾個元件。' : ''}點區塊看裡面有什麼。</p><div class="as-open" id="as-open-${st}" hidden></div>`;
 		}
 		$('as-text').innerHTML = D.stages
 			.map(
 				(s, i) =>
-					`<section class="as-sec" id="as-s${i}" data-s="${i}"><h2>${i + 1}. ${esc(s.n)}</h2><p class="as-when">${esc(s.when)}</p><p>${esc(s.d)}</p>${layer(i)}<p class="as-addh">${i === 0 ? '一開始有的' : '這個階段新加的'}（${s.add.length}）</p>${s.add
+					`<section class="as-sec" id="as-s${i}" data-s="${i}"><h2 id="as-h${i}">${i + 1}. ${esc(s.n)}</h2><p class="as-when">${esc(s.when)}</p><p>${esc(s.d)}</p>${layer(i)}<p class="as-addh">${i === 0 ? '一開始有的' : '這個階段新加的'}（${s.add.length}）</p>${s.add
 						.map((id) => `<details class="as-add" data-n="${id}" data-st="${i}"><summary><b>${esc(node[id].s)}</b>　<span>${esc(node[id].p)}</span></summary>${detail(id, i)}</details>`)
 						.join('')}</section>`,
 			)
@@ -521,7 +533,7 @@ import data from '../data/architecture-data.json';
 			.map(
 				(c) =>
 					`<div class="as-col"><h3>${esc(c.t)}</h3>${c.b
-						.map((b) => `<div class="as-blk" id="as-b-${b}" data-b="${b}"><b>${esc(D.blocks[b].l)}</b><div class="as-chips">${D.nodes.filter((n) => n.b === b).map((n) => `<button type="button" class="as-chip" data-n="${n.id}">${esc(n.s)}</button>`).join('')}</div></div>`)
+						.map((b) => `<div class="as-blk" id="as-b-${b}" data-b="${b}"><b>${lab(D.blocks[b].l)}</b><div class="as-chips">${D.nodes.filter((n) => n.b === b).map((n) => `<button type="button" class="as-chip" data-n="${n.id}">${lab(n.s)}</button>`).join('')}</div></div>`)
 						.join('')}</div>`,
 			)
 			.join('');

@@ -4,16 +4,23 @@ description: 我在家自架的個人 AI 系統，半年裡分五個階段長成
 pubDate: 2026-12-21
 draft: false
 tags: ['架構', 'AI agent']
+series: trunk
+# 三句話看懂：草稿，取自設計稿，之後由作者定稿
+summary:
+  - 這套系統從 NAS 上一個管家開始，半年長成五個階段。
+  - 寫碼、開 PR、部署交給 Claude Code，我只在關鍵處點頭。
+  - 下面的架構圖每個元件都能點開看設計理由。
 ---
 
 import ArchitectureStory from '../../../components/ArchitectureStory.astro';
+import OverviewFigure from '../../../components/OverviewFigure.astro';
 
 
 這是我在家自架的個人 AI 系統。它從 NAS 上用 [OpenClaw](https://github.com/openclaw/openclaw)（開源框架）養的一個管家開始，半年長成現在的樣子：寫碼、開 PR、部署和上線複驗交給 Claude Code，我只在關鍵的地方點頭。
 
 <div class="as-wide-only">
 
-![架構總覽：五欄由左到右是使用端、入口、核心、作業、外圍，共 38 個元件](./overview.svg)
+<OverviewFigure />
 
 </div>
 

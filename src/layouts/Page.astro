@@ -8,9 +8,11 @@ import { LANG } from '../consts';
 interface Props {
 	title: string;
 	description: string;
+	// 首頁這類自己排版、要整幅色塊的頁面：main 不限寬、不留邊
+	bare?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, bare = false } = Astro.props;
 ---
 
 <!doctype html>
@@ -20,7 +22,7 @@ const { title, description } = Astro.props;
 	</head>
 	<body>
 		<Header />
-		<main>
+		<main class:list={{ bare }}>
 			<slot />
 		</main>
 		<Footer />

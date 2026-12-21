@@ -1,0 +1,12 @@
+---
+// 系列小圖示：只畫圖，不帶文字；旁邊一定有文字名稱，所以預設對輔助科技隱藏。
+import { ICONS, type IconKey } from './icons';
+
+interface Props {
+	icon: IconKey;
+	size?: number;
+}
+const { icon, size = 24 } = Astro.props;
+---
+
+<svg class="series-icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false" set:html={ICONS[icon]} />
