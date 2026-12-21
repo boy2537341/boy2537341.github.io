@@ -22,7 +22,8 @@
 //      圖片先驗檔頭再用 sharp 重新編碼去 EXIF。
 //   4. 🔴 推送之前掃描完：禁字（scripts/denyscan.mjs，含檔名與百分比／實體／YAML 跳脫／切字的正規化版本）與
 //      scripts/check-sensitive.mjs；PR 一開全世界都看得到。
-//   5. 從 origin/main 開／重設 publish/<代號>，以 App bot 身分 commit，用 --force-with-lease=<ref>:<遠端現況 sha> 推送，
+//   5. 從 origin/main 開／重設 publish/<代號>，以 App bot 身分 commit；推送前先確認遠端該分支最新提交的 committer 就是這個 bot
+//      （站長或別人手動推過就不覆蓋、該篇略過；護欄非安全邊界），再用 --force-with-lease=<ref>:<遠端現況 sha> 推送，
 //      開或更新 PR；再讀一次 reviewDecision，必須是 REVIEW_REQUIRED 才 gh pr merge --auto（站長在手機按 Approve 後
 //      自動合併、deploy.yml 上線）。
 // 🔴 公開日誌：拒收與失敗只印「以 BLOG_DENYLIST 為金鑰的 HMAC 前 8 碼＋規則名」，不印 slug、檔名、行內容、命中的字、錯誤全文。
@@ -447,8 +448,15 @@ export function imageMagicOk(buf) {
  * 推送：先問遠端現況，用明確的 --force-with-lease=<ref>:<預期 sha> 推（遠端沒有該分支就是預期為空）。
  * 這樣不依賴本機有沒有追蹤參照：遠端已有 publish/<slug>（被退回但沒刪的舊 PR、或落後 main 要重建）也不會卡死；
  * 若問完到推之間遠端又變了，lease 會讓推送失敗（不蓋掉別人的東西）。
+ *
+ * ownCommitter（取稿傳；app-pr 不傳＝不檢查）：{name, email}。遠端已有該分支時，推之前先把「剛問到的那個 sha」抓下來，
+ * 看它的 committer 是不是這組身分（取稿自己 commit 用的同一組，由呼叫端從同一個來源傳進來）；不是＝站長或別人手動推過，
+ * 不覆蓋、不推，回傳 'foreign'。檢查的對象與 lease 的預期 sha 是同一個，所以檢查完到推之間遠端再被推進，lease 照樣擋下（兩道都要過）。
+ * 遠端沒有該分支＝照推；抓不到或看不懂提交資訊＝丟錯（保守不推）。
+ * 🔴 這是護欄不是安全邊界：committer 名字誰都能偽造，它只防「不小心蓋掉人手動推到 publish/* 的東西」，擋不了有心人。
+ * 回傳 'pushed' 或 'foreign'。
  */
-export function pushWithLease(run, { cwd, env, branch, src = branch }) {
+export function pushWithLease(run, { cwd, env, branch, src = branch, ownCommitter = null }) {
 	const ref = `refs/heads/${branch}`;
 	const out = String(run('git', ['ls-remote', 'origin', ref], { cwd, env }));
 	const line = out.split(/\r?\n/).find((l) => l.trim());
@@ -457,8 +465,18 @@ export function pushWithLease(run, { cwd, env, branch, src = branch }) {
 		const m = line.match(/^([0-9a-f]{40})\s+(\S+)$/);
 		if (!m || m[2] !== ref) throw new Error('ls-remote');
 		expect = m[1];
+		if (ownCommitter && !remoteTipIsOwn(run, { cwd, env, sha: expect, ownCommitter })) return 'foreign';
 	}
 	run('git', ['push', `--force-with-lease=${ref}:${expect}`, 'origin', `${src}:${src === branch ? branch : ref}`], { cwd, env }); // src 預設＝branch（取稿原行為）；app-pr 傳 sha，目的地要寫全名
+	return 'pushed';
+}
+
+/** 遠端分支最新 commit（sha）的 committer 是不是 ownCommitter：推送當下才從遠端抓，不看本機殘留的 ref。抓不到或輸出看不懂就丟錯。 */
+function remoteTipIsOwn(run, { cwd, env, sha, ownCommitter }) {
+	run('git', ['fetch', '-q', '--no-tags', 'origin', sha], { cwd, env });
+	const lines = String(run('git', ['show', '-s', '--format=%cn%n%ce', sha], { cwd, env })).split(/\r?\n/);
+	if (lines.length < 2 || !lines[0] || !lines[1]) throw new Error('committer');
+	return lines[0] === ownCommitter.name && lines[1] === ownCommitter.email;
 }
 
 /** 圖片重新編碼去掉 EXIF／XMP；格式與副檔名要對得上，否則丟錯。 */
@@ -815,7 +833,13 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 				run('git', ['add', '-A', '--', destRel], { cwd: siteDir, env: gitEnv });
 				run('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', `文章：${safeTitle(title)}`, '-m', `草稿 ${sha}`], { cwd: siteDir, env: gitEnv });
 			});
-			await step('推送', () => pushWithLease(run, { cwd: siteDir, env: base, branch }));
+			// 遠端 publish/<代號> 最新提交不是本 App 的 bot 提交的（站長或別人手動推過）＝不覆蓋、這篇跳過，其餘篇照常。
+			// 比對的身分就是上面 commit 用的 gitEnv 那組（同一個來源，沒有第二份）。日誌不含代號。
+			const pushed = await step('推送（含遠端提交者檢查）', () => pushWithLease(run, { cwd: siteDir, env: base, branch, ownCommitter: { name: gitEnv.GIT_COMMITTER_NAME, email: gitEnv.GIT_COMMITTER_EMAIL } }));
+			if (pushed === 'foreign') {
+				log(`略過 ${tag}：遠端 publish 分支最新提交不是本 App 的 bot 提交的，不覆蓋`);
+				return 'skip';
+			}
 			const body = buildPrBody({ slug, sha, files: outNames, title });
 			let target;
 			if (d.action === 'update') {

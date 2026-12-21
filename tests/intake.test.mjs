@@ -168,6 +168,8 @@ test('stripImage：不是 jpeg／png／webp 的內容（例如 svg 改名）拒�
 const TOKEN = ['ghs', 'FAKETOKEN0123456789abcdefghijklmnop'].join('_'); // 拆開拼：免得被去敏掃描當成真權杖
 const KEY = ['-----BEGIN OPENSSH', 'PRIVATE KEY-----'].join(' ') + '\nFAKEKEYBODY\n-----END OPENSSH PRIVATE KEY-----';
 const BASE_ENV = { DRAFTS_DEPLOY_KEY: KEY, GH_TOKEN: TOKEN, BLOG_DENYLIST: 'zzbannedword', APP_SLUG: 'fake-app', APP_USER_ID: '12345', PATH: process.env.PATH };
+// 遠端 publish 分支最新提交的 committer（git show -s --format=%cn%n%ce 的輸出）：預設就是 BASE_ENV 對應的 bot 身分
+const BOT_COMMITTER_OUT = 'fake-app[bot]\n12345+fake-app[bot]@users.noreply.github.com\n';
 const KEYS_LOG_1 = '初始化・主機金鑰：第 1 次取得（帶權杖）';
 const META = async () => ({ ssh_keys: ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKE'] });
 
@@ -190,7 +192,7 @@ const GOOD_RULES = [
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
 const withRule = (patch) => [{ type: 'pull_request', ruleset_id: 1, parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null }) {
+function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null, remoteCommitter = BOT_COMMITTER_OUT }) {
 	const calls = [];
 	const filesOf = (p) => (typeof files === 'function' ? files(p.replace(/^posts\//, '').replace(/\/$/, '')) : files);
 	const run = (cmd, args, opts = {}) => {
@@ -206,7 +208,8 @@ function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', pr
 		}
 		if (cmd === 'gh' && args[0] === 'api') return rulesRaw ?? JSON.stringify(rules);
 		if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ reviewDecision: decision, autoMergeRequest: autoMerge });
-		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') return remoteBranch ? `${remoteBranch}\t${args[2]}\n` : '';
+		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') { const rb = typeof remoteBranch === 'function' ? remoteBranch(args[2]) : remoteBranch; return rb ? `${rb}\t${args[2]}\n` : ''; }
+		if (cmd === 'git' && args[0] === 'show' && args[1] === '-s') return typeof remoteCommitter === 'function' ? remoteCommitter(args[args.length - 1]) : remoteCommitter;
 		if (cmd === 'git' && args[0] === 'rev-list') return typeof behind === 'string' ? behind : `${behind}\n`;
 		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n`).join('');
 		if (cmd === 'git' && args[0] === 'for-each-ref') return forEachRef;
@@ -1567,4 +1570,150 @@ test('E：沒取到合法金鑰（三次都不行或回來全不合格）不記�
 		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: meta, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1);
 		assert.ok(!out.some((m) => m.includes('取得（')));
 	}
+});
+
+// ---------- 該補 F：強推 publish/<代號> 前，遠端最新提交必須是本 App 的 bot 提交的 ----------
+// 護欄不是安全邊界：committer 名字可偽造；這條只防「不小心蓋掉站長或別人手動推的東西」。lease 照舊（兩道都要過）。
+
+const REMOTE_TIP = 'd'.repeat(40);
+const pushLines = (calls) => calls.map(cmdLine).filter((l) => l.startsWith('git push '));
+
+test('F：正常重新取稿（遠端分支是 bot 上一輪推的）→ 不被誤擋：推送、更新 PR；檢查的是剛問到的那個 sha，lease 用同一個 sha', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs: [botPr({ number: 9, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA2 }) }, 'my-post')], remoteBranch: REMOTE_TIP });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0, out.join('\n'));
+	const lines = calls.map(cmdLine);
+	const iLs = lines.findIndex((l) => l === 'git ls-remote origin refs/heads/publish/my-post');
+	const iFetch = lines.indexOf(`git fetch -q --no-tags origin ${REMOTE_TIP}`);
+	const iShow = lines.indexOf(`git show -s --format=%cn%n%ce ${REMOTE_TIP}`);
+	const iPush = lines.findIndex((l) => l.startsWith('git push '));
+	assert.ok(iLs >= 0 && iLs < iFetch && iFetch < iShow && iShow < iPush, `順序：${[iLs, iFetch, iShow, iPush]}`);
+	assert.equal(lines[iPush], `git push --force-with-lease=refs/heads/publish/my-post:${REMOTE_TIP} origin publish/my-post:publish/my-post`);
+	assert.ok(lines.some((l) => l.startsWith('gh pr edit 9 ')));
+	assert.ok(!out.some((m) => m.includes('不覆蓋')));
+});
+
+test('F：遠端沒有該分支＝照推，且不做提交者檢查（沒有 fetch sha、沒有 git show）', async () => {
+	const { run, calls } = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, remoteBranch: '' });
+	assert.equal(await main({ run, env: BASE_ENV, log: () => {}, fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(pushLines(calls).length, 1);
+	assert.ok(!calls.some((c) => c.cmd === 'git' && c.args[0] === 'show'));
+});
+
+test('F：遠端最新提交是別人（站長手動推）→ 不推、不開／改 PR、日誌一行不含代號、整體 exit 0；名字或信箱任一不符都算別人', async () => {
+	const slug = 'secret-slug-name';
+	const others = ['site-owner\nowner@example.com\n', 'fake-app[bot]\nsomeone@example.com\n', 'someone\n12345+fake-app[bot]@users.noreply.github.com\n', ['GitHub', ['noreply', 'github.com'].join('@'), ''].join('\n'), 'fake-app\n12345+fake-app[bot]@users.noreply.github.com\n'];
+	for (const remoteCommitter of others) {
+		const { run, calls } = fakeRun({ slug, files: { 'index.md': FM }, remoteBranch: REMOTE_TIP, remoteCommitter, prs: [botPr({ number: 9, state: 'OPEN', body: markerOf({ slug, sha: SHA2 }) }, slug)] });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0, out.join('\n'));
+		assert.equal(pushLines(calls).length, 0, remoteCommitter);
+		assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'pr' && (c.args[1] === 'create' || c.args[1] === 'edit' || c.args[1] === 'merge')));
+		const skipLines = out.filter((m) => m.includes('不覆蓋'));
+		assert.equal(skipLines.length, 1);
+		for (const leak of [slug, 'site-owner', 'owner@example.com', REMOTE_TIP, TOKEN]) assert.ok(!out.join('\n').includes(leak), `日誌洩出 ${leak}`);
+		// 工作樹收尾：沒留下檔案
+		assert.ok(calls.some((c) => c.cmd === 'git' && c.args.includes('--detach')));
+	}
+});
+
+test('F：一篇被護欄跳過，其餘篇照常處理（也照常推）', async () => {
+	const remoteBranch = (ref) => (ref === 'refs/heads/publish/aa-post' ? 'a'.repeat(40) : '');
+	const { run, calls } = fakeRun({ slugs: ['aa-post', 'bb-post'], files: { 'index.md': FM }, remoteBranch, remoteCommitter: (sha) => (sha === 'a'.repeat(40) ? 'site-owner\nowner@example.com\n' : BOT_COMMITTER_OUT) });
+	const out = [];
+	assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0, out.join('\n'));
+	const pushes = pushLines(calls);
+	assert.equal(pushes.length, 1);
+	assert.ok(pushes[0].includes('publish/bb-post') && !pushes[0].includes('aa-post'));
+	assert.ok(out.some((m) => m.includes('不覆蓋')));
+	assert.ok(out.some((m) => m.startsWith('已開 PR：bb-post')));
+	assert.ok(!out.some((m) => m.includes('aa-post')));
+});
+
+test('F：取不到提交資訊（fetch 失敗、git show 失敗、輸出空白或殘缺）＝保守不推、exit 1、日誌不含代號', async () => {
+	const slug = 'secret-slug-name';
+	const cases = [
+		{ failOn: new RegExp(`^git fetch -q --no-tags origin ${REMOTE_TIP}$`) },
+		{ failOn: /^git show -s/ },
+		{ remoteCommitter: '' },
+		{ remoteCommitter: '\n' },
+		{ remoteCommitter: 'fake-app[bot]\n' },
+		{ remoteCommitter: '\nowner@example.com\n' },
+	];
+	for (const c of cases) {
+		const { run, calls } = fakeRun({ slug, files: { 'index.md': FM }, remoteBranch: REMOTE_TIP, ...c });
+		const out = [];
+		assert.equal(await main({ run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 1, JSON.stringify(c));
+		assert.equal(pushLines(calls).length, 0, JSON.stringify(c));
+		assert.ok(out.some((m) => m.includes('步驟失敗') && m.includes('提交者檢查')));
+		assert.ok(!out.join('\n').includes(slug));
+	}
+});
+
+test('F：比對的身分就是 commit 用的那組（gitEnv）——換 APP_SLUG／APP_USER_ID，期望的身分跟著換', async () => {
+	const env = { ...BASE_ENV, APP_SLUG: 'other-app', APP_USER_ID: '777' };
+	// 遠端是舊身分（fake-app）→ 在新環境下是別人
+	const a = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, remoteBranch: REMOTE_TIP });
+	assert.equal(await main({ run: a.run, env, log: () => {}, fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(pushLines(a.calls).length, 0);
+	// 遠端是新身分 → 推
+	const b = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, remoteBranch: REMOTE_TIP, remoteCommitter: 'other-app[bot]\n777+other-app[bot]@users.noreply.github.com\n' });
+	assert.equal(await main({ run: b.run, env, log: () => {}, fetchMeta: META, retryDelayMs: 0, siteDir: newSite(), pkgDir: ROOT }), 0);
+	assert.equal(pushLines(b.calls).length, 1);
+	const commit = b.calls.find((c) => c.cmd === 'git' && c.args.includes('commit'));
+	assert.equal(`${commit.env.GIT_COMMITTER_NAME}\n${commit.env.GIT_COMMITTER_EMAIL}\n`, 'other-app[bot]\n777+other-app[bot]@users.noreply.github.com\n');
+});
+
+test('F：pushWithLease 不傳 ownCommitter（app-pr 的用法）＝行為不變，不抓、不看提交者', () => {
+	const calls = [];
+	const run = (cmd, args) => {
+		calls.push(`${cmd} ${args.join(' ')}`);
+		return args[0] === 'ls-remote' ? `${REMOTE_TIP}\trefs/heads/app/x\n` : '';
+	};
+	assert.equal(pushWithLease(run, { cwd: '.', env: {}, branch: 'app/x' }), 'pushed');
+	assert.deepEqual(calls, ['git ls-remote origin refs/heads/app/x', `git push --force-with-lease=refs/heads/app/x:${REMOTE_TIP} origin app/x:app/x`]);
+});
+
+test('F（真 git）：遠端最新提交是 bot → 推得過；是別人 → 回 foreign、遠端原封不動；檢查完到推之間遠端被推進 → lease 照擋', () => {
+	const own = { name: 'fake-app[bot]', email: '12345+fake-app[bot]@users.noreply.github.com' };
+	const asBot = { GIT_COMMITTER_NAME: own.name, GIT_COMMITTER_EMAIL: own.email, GIT_AUTHOR_NAME: own.name, GIT_AUTHOR_EMAIL: own.email };
+	const remoteTip = (root) => execFileSync('git', ['--git-dir=remote.git', 'rev-parse', 'refs/heads/publish/x'], { cwd: root, env: cleanGitEnv(), encoding: 'utf8' }).trim();
+	const gAs = (env0, extra) => (cwd, ...a) => execFileSync('git', ['-c', 'commit.gpgsign=false', ...a], { cwd, env: { ...env0, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+	for (const botOwned of [true, false]) {
+		const { root, seed, site, env, g } = setupRemote();
+		// 把遠端 publish/x 換成指定身分的提交
+		const gs = gAs(env, botOwned ? asBot : { GIT_COMMITTER_NAME: 'site-owner', GIT_COMMITTER_EMAIL: 'owner@example.com', GIT_AUTHOR_NAME: 'site-owner', GIT_AUTHOR_EMAIL: 'owner@example.com' });
+		gs(seed, 'commit', '-q', '--allow-empty', '-m', 'remote-tip');
+		gs(seed, 'push', '-q', 'origin', 'publish/x');
+		const before = remoteTip(root);
+		g(site, 'checkout', '-q', '-B', 'publish/x', 'origin/main');
+		g(site, 'commit', '-q', '--allow-empty', '-m', 'new-draft');
+		const r = pushWithLease(realRun(env, g), { cwd: site, env, branch: 'publish/x', ownCommitter: own });
+		if (botOwned) {
+			assert.equal(r, 'pushed');
+			assert.equal(remoteTip(root), g(site, 'rev-parse', 'HEAD').trim());
+		} else {
+			assert.equal(r, 'foreign');
+			assert.equal(remoteTip(root), before, '遠端不得被動');
+		}
+	}
+	// 競態：檢查通過（bot 提交）後、推之前，遠端被人手動推進 → lease 擋下
+	const { root, seed, site, env, g } = setupRemote();
+	const gs = gAs(env, asBot);
+	gs(seed, 'commit', '-q', '--allow-empty', '-m', 'bot-tip');
+	gs(seed, 'push', '-q', 'origin', 'publish/x');
+	g(site, 'checkout', '-q', '-B', 'publish/x', 'origin/main');
+	g(site, 'commit', '-q', '--allow-empty', '-m', 'new-draft');
+	const base = realRun(env, g);
+	const racy = (cmd, args, opts) => {
+		if (cmd === 'git' && args[0] === 'push') {
+			g(seed, 'commit', '-q', '--allow-empty', '-m', 'human-push');
+			g(seed, 'push', '-q', 'origin', 'publish/x');
+		}
+		return base(cmd, args, opts);
+	};
+	const before = remoteTip(root);
+	assert.throws(() => pushWithLease(racy, { cwd: site, env, branch: 'publish/x', ownCommitter: own }));
+	assert.notEqual(remoteTip(root), g(site, 'rev-parse', 'HEAD').trim());
+	assert.notEqual(remoteTip(root), before, '人手動推進的提交還在');
 });
