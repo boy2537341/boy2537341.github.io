@@ -684,9 +684,12 @@ import data from '../data/architecture-data.json';
 			});
 			// 線道：欄間由左到右排——只連左邊區塊的靠左、只連右邊的靠右、兩邊都連的在中間
 			const lx = {};
+			const straight = new Set(plan.filter((p) => p.kind === 'adj' && py[p.a + '|' + p.sa + '|' + p.sk] === py[p.b + '|' + p.sb + '|' + p.tk]).map((p) => p.lk));
 			Object.keys(lanes).forEach((g) => {
 				const [lo, hi] = zone(G, +g);
-				const list = lanes[g].sort((x, y) => x.bias - y.bias);
+				// 筆直的線（兩頭同高）沒有直的那一段，不佔線道，位置留給真的要轉彎的線
+				lanes[g].filter((p) => straight.has(p.key)).forEach((p) => (lx[g + '|' + p.key] = (lo + hi) / 2));
+				const list = lanes[g].filter((p) => !straight.has(p.key)).sort((x, y) => x.bias - y.bias);
 				const step = list.length > 1 ? Math.min(6, (hi - lo) / (list.length - 1)) : 0;
 				const x0 = (lo + hi) / 2 - (step * (list.length - 1)) / 2;
 				// 取到半個像素，再夾回範圍內：四捨五入不能把線擠到離區塊太近
@@ -722,7 +725,7 @@ import data from '../data/architecture-data.json';
 					if (p.kind === 'adj') {
 						const x = lx[p.g + '|' + p.lk];
 						pts = [[ea, ya], [x, ya], [x, yb], [eb, yb]];
-						use.lanes.push([p.g, x]);
+						if (ya !== yb) use.lanes.push([p.g, x]);
 					} else {
 						const xs = lx[p.gs + '|' + p.trunk + '|出'];
 						const xt = lx[p.gt + '|' + p.trunk + '|進'];
