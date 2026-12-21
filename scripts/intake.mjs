@@ -578,19 +578,25 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		let keys;
 		try {
 			let meta;
+			let attempt = 1; // 第幾次取到的；成功時記一行日誌，用來回答「/meta 收不收 App 權杖」（只記次數與有沒有帶權杖，不記任何回應內容）
+			let withToken = true;
 			try {
 				meta = await fetchMeta({ token: env.GH_TOKEN });
 			} catch {
 				try {
 					await sleep(retryDelayMs);
+					attempt = 2;
 					meta = await fetchMeta({ token: env.GH_TOKEN });
 				} catch {
 					// 第三次：不帶權杖（文件沒寫 /meta 收不收 App 權杖；被拒時仍有同一個官方來源的匿名路徑）。不降安全：照樣只收官方金鑰
+					attempt = 3;
+					withToken = false;
 					meta = await fetchMeta({});
 				}
 			}
 			keys = (meta.ssh_keys || []).filter((k) => HOST_KEY_RE.test(k));
 			if (!keys.length) throw new Error('no-keys');
+			log(`初始化・主機金鑰：第 ${attempt} 次取得（${withToken ? '帶權杖' : '不帶權杖'}）`);
 		} catch {
 			log('步驟失敗：初始化・取 GitHub 主機金鑰（api.github.com/meta）');
 			return 1;
