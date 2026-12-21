@@ -1,0 +1,863 @@
+{
+  "cols": [
+    {
+      "t": "使用端",
+      "b": [
+        "devices",
+        "desk"
+      ]
+    },
+    {
+      "t": "入口",
+      "b": [
+        "channels",
+        "ingress",
+        "remote"
+      ]
+    },
+    {
+      "t": "核心",
+      "b": [
+        "agent",
+        "web",
+        "mcp"
+      ]
+    },
+    {
+      "t": "作業",
+      "b": [
+        "deploy",
+        "sync",
+        "ops"
+      ]
+    },
+    {
+      "t": "外圍",
+      "b": [
+        "home",
+        "backup",
+        "ext"
+      ]
+    }
+  ],
+  "blocks": {
+    "devices": {
+      "l": "隨身裝置",
+      "s": "手機·筆電",
+      "d": "我在外面用手機收通知、做決定、接手工作階段；需要鍵盤時用筆電經私有網路連回家。"
+    },
+    "desk": {
+      "l": "開發機",
+      "s": "調度員·排程·審查",
+      "d": "Claude Code 調度員、Cowork 排程和外部審查都在這台電腦上跑；它要開著，這些才在。"
+    },
+    "channels": {
+      "l": "訊息通道",
+      "s": "Telegram·Duet",
+      "d": "通知、對話和交辦都從這裡進出；這裡的話都不算授權。"
+    },
+    "ingress": {
+      "l": "對外入口",
+      "s": "雲端隧道",
+      "d": "所有從外面進來的連線都經過隧道，再轉給入口網站、MCP、agent 和 Home Assistant；入口網站另有一層身分驗證。"
+    },
+    "remote": {
+      "l": "遠端存取",
+      "s": "私有網路·遠端桌面",
+      "d": "出門在外經私有網路連回家，遠端桌面走自己架的中繼。"
+    },
+    "agent": {
+      "l": "Agent 核心",
+      "s": "gateway·cli",
+      "d": "兩個容器：一個常駐，收訊息、跑 agent、記憶和排程；另一個是對它下指令的入口。"
+    },
+    "web": {
+      "l": "入口網站",
+      "s": "網站·資料卷",
+      "d": "一頁看完系統狀態；看板和裁決紀錄存在獨立的資料卷。"
+    },
+    "mcp": {
+      "l": "MCP 服務",
+      "s": "工具·投遞匣",
+      "d": "用標準協定把工具開給 AI；雲端產出先進投遞匣，驗收過才變正式檔。"
+    },
+    "deploy": {
+      "l": "程式與部署",
+      "s": "GitHub·runner",
+      "d": "改動推到 GitHub 開 PR，NAS 上的自架 runner 跑 CI，通過後由專用的部署 runner 送上 NAS。"
+    },
+    "sync": {
+      "l": "檔案同步",
+      "s": "開發機與 NAS",
+      "d": "開發機和 NAS 看同一份工作區；同步夾連著正在跑的系統，只准對齊主線。"
+    },
+    "ops": {
+      "l": "維運",
+      "s": "守衛·心跳·沙箱",
+      "d": "NAS 上的守衛定時自檢自癒，NAS 外的心跳服務在整台倒掉時通知我。"
+    },
+    "home": {
+      "l": "智慧家庭",
+      "s": "HA·家中裝置",
+      "d": "家電由 Home Assistant 的自動化控制，AI 讀狀態、發提醒。"
+    },
+    "backup": {
+      "l": "備份",
+      "s": "快照·每日備份",
+      "d": "快照防誤刪，每天另備一份到另一台機器；守衛會查備份新不新。"
+    },
+    "ext": {
+      "l": "外部服務",
+      "s": "LLM·信箱",
+      "d": "模型和信箱都從外部來；外部來的資料先落成檔案、過合理性檢查才用。"
+    }
+  },
+  "nodes": [
+    {
+      "id": "phone",
+      "b": "devices",
+      "k": "device",
+      "s": "手機",
+      "p": "不在家也要收通知、看狀態、做決定。",
+      "w": "Telegram、Claude App、Home Assistant App 都在手機上。",
+      "r": "我用它下決定，也用它接手開發機上的 Claude Code 工作階段。"
+    },
+    {
+      "id": "laptop",
+      "b": "devices",
+      "k": "device",
+      "s": "筆電",
+      "p": "出門要處理需要鍵盤的事。",
+      "w": "經私有網路連回家，再用遠端桌面連開發機。",
+      "r": "只有我的裝置能加入私有網路。"
+    },
+    {
+      "id": "dispatcher",
+      "b": "desk",
+      "k": "app",
+      "s": "調度員（Claude Code）",
+      "p": "一個人顧不完所有改碼和上線。",
+      "w": "AI 寫碼、開 PR、做上線複驗，人只在關鍵的地方點頭。",
+      "r": "一般改動由另一個 AI 審過、CI 全過就合併，事後通知我；碰到錢、密碼、刪資料或合併規則本身，要人逐次確認。"
+    },
+    {
+      "id": "cowork",
+      "b": "desk",
+      "k": "app",
+      "s": "Cowork 排程",
+      "p": "研究和報告要定期產出。",
+      "w": "需要深度推理的工作走訂閱，不燒 API。",
+      "r": "只負責產出；產出要經投遞匣驗收才算正式檔。"
+    },
+    {
+      "id": "review",
+      "b": "desk",
+      "k": "app",
+      "s": "外部審查",
+      "p": "一個 AI 自己寫自己審，不可靠。",
+      "w": "重要的設計找其他模型給第二意見。",
+      "r": "只提供意見，不做決定。"
+    },
+    {
+      "id": "dev_tasks",
+      "b": "desk",
+      "k": "app",
+      "s": "開發機排程",
+      "p": "訂閱額度用到哪裡要看得到。",
+      "w": "用量讀數寫進同步夾，系統其他地方都讀得到。",
+      "r": "開發機開著才會寫。"
+    },
+    {
+      "id": "telegram",
+      "b": "channels",
+      "k": "service",
+      "s": "Telegram",
+      "p": "通知和對話要分類，不要全擠在一起。",
+      "w": "一個群組分幾個話題，各管各的。",
+      "r": "agent 回覆與推播；要我決定的事一次只問一題。"
+    },
+    {
+      "id": "duet",
+      "b": "channels",
+      "k": "service",
+      "s": "Claude Duet",
+      "p": "想在手機上問進度、交辦一般的事。",
+      "w": "用跨工作階段訊息傳給調度員。",
+      "r": "它的話不算授權，也不拿金鑰。"
+    },
+    {
+      "id": "tunnel",
+      "b": "ingress",
+      "k": "service",
+      "s": "雲端隧道",
+      "p": "家裡的服務要能從外面連進來。",
+      "w": "對外服務走隧道，不靠路由器開 Port。",
+      "r": "入口網站另加一層身分驗證；隧道的設定只有我能改。"
+    },
+    {
+      "id": "tunnel_client",
+      "b": "ingress",
+      "k": "container",
+      "s": "隧道客戶端",
+      "p": "雲端的隧道要有一端在家裡接。",
+      "w": "一個容器把進來的請求轉給各個服務。",
+      "r": "所有對外入口都靠它，是架構上要特別留意的單點。"
+    },
+    {
+      "id": "vpn",
+      "b": "remote",
+      "k": "package",
+      "s": "私有網路",
+      "p": "人常在外面，要能連回家裡的網路。",
+      "w": "走私有網路，不把家裡的機器放上公網。",
+      "r": "只有我自己的裝置能加入。"
+    },
+    {
+      "id": "rd_relay",
+      "b": "remote",
+      "k": "container",
+      "s": "遠端桌面中繼",
+      "p": "遠端桌面不想經過別人的伺服器。",
+      "w": "中繼自己架在家裡。",
+      "r": "守衛一起看它有沒有活著。"
+    },
+    {
+      "id": "rd_client",
+      "b": "remote",
+      "k": "app",
+      "s": "遠端桌面用戶端",
+      "p": "要能從外面操作開發機。",
+      "w": "平常關著，要用才開。",
+      "r": "關著是常態，不做離線告警。"
+    },
+    {
+      "id": "gateway",
+      "b": "agent",
+      "k": "container",
+      "s": "gateway",
+      "p": "Telegram 的訊息要有地方接，agent 和排程也要有地方常駐。",
+      "w": "收訊息、跑 agent、夜間記憶整理和排程，都在這個常駐的容器裡。",
+      "r": "agent 在這裡執行；人格與紅線由我寫在設定檔。"
+    },
+    {
+      "id": "cli",
+      "b": "agent",
+      "k": "container",
+      "s": "cli",
+      "p": "要對 agent 下指令、開互動工作階段，需要一個入口。",
+      "w": "指令入口獨立成一個容器，網路掛在 gateway 上。",
+      "r": "只是入口，不跑排程；gateway 重啟後它要跟著重連。"
+    },
+    {
+      "id": "portal",
+      "b": "web",
+      "k": "container",
+      "s": "入口網站",
+      "p": "手動查日誌、重啟做了太多次。",
+      "w": "一頁看完系統狀態，直接讀工作區的檔案，不另存一份。",
+      "r": "要登入才看得到。"
+    },
+    {
+      "id": "portal_data",
+      "b": "web",
+      "k": "storage",
+      "s": "網站資料卷",
+      "p": "看板和裁決紀錄要留存。",
+      "w": "放在獨立的磁碟區，每天傾印一份。",
+      "r": "傾印是每日備份的來源。"
+    },
+    {
+      "id": "mcp_srv",
+      "b": "mcp",
+      "k": "container",
+      "s": "MCP 服務",
+      "p": "讓 Claude 查得到資料，也能操作系統。",
+      "w": "用標準協定把工具開給 AI，不用每次手動下指令。",
+      "r": "金鑰分級，能查和能操作分開。"
+    },
+    {
+      "id": "inbox",
+      "b": "mcp",
+      "k": "storage",
+      "s": "投遞匣",
+      "p": "雲端的產出不能直接變成正式檔。",
+      "w": "先丟進投遞匣，驗收器檢查合格才搬。",
+      "r": "驗收器把關。"
+    },
+    {
+      "id": "cloud_session",
+      "b": "deploy",
+      "k": "service",
+      "s": "雲端工作階段",
+      "p": "開發機關著也要能改碼。",
+      "w": "在雲端改 repo、開 PR。",
+      "r": "碰不到家裡的系統與機密，也不能合併。"
+    },
+    {
+      "id": "github",
+      "b": "deploy",
+      "k": "service",
+      "s": "GitHub",
+      "p": "改動要有紀錄、要能審查。",
+      "w": "所有改動走 PR，CI 跑過才部署。",
+      "r": "CI 把關；合併規則看調度員那一格。"
+    },
+    {
+      "id": "ci1",
+      "b": "deploy",
+      "k": "container",
+      "s": "CI runner 1",
+      "p": "測試要跟正式環境在同一台跑。",
+      "w": "在 NAS 上自架 runner。",
+      "r": "跑測試，沒過就退回。"
+    },
+    {
+      "id": "ci2",
+      "b": "deploy",
+      "k": "container",
+      "s": "CI runner 2",
+      "p": "CI 只有一台會塞車。",
+      "w": "第二台分擔 CI。",
+      "r": "跑測試，沒過就退回。"
+    },
+    {
+      "id": "deployer",
+      "b": "deploy",
+      "k": "container",
+      "s": "部署 runner",
+      "p": "部署跟 CI 搶同一台 runner，會排隊甚至被取消。",
+      "w": "拆出只做部署的專用 runner。",
+      "r": "合併後才動；守衛看它有沒有活著。"
+    },
+    {
+      "id": "mcp_ci",
+      "b": "deploy",
+      "k": "container",
+      "s": "MCP runner",
+      "p": "MCP 服務有自己的 repo。",
+      "w": "專用 runner 跑它的 CI。",
+      "r": "只服務 MCP。"
+    },
+    {
+      "id": "sync_dev",
+      "b": "sync",
+      "k": "app",
+      "s": "同步（開發機端）",
+      "p": "開發機和 NAS 要看同一份工作區。",
+      "w": "同步夾連著正在跑的系統，只准對齊主線。",
+      "r": "改碼在同步夾外面做，hook 擋住切分支。"
+    },
+    {
+      "id": "sync_nas",
+      "b": "sync",
+      "k": "container",
+      "s": "同步（NAS 端）",
+      "p": "部署和產出要能進到 NAS。",
+      "w": "整套部署和備份的骨幹。",
+      "r": "它斷了部署就進不了 NAS，是要特別留意的單點。"
+    },
+    {
+      "id": "guard",
+      "b": "ops",
+      "k": "host",
+      "s": "NAS 守衛",
+      "p": "服務掛了，我常常隔天才發現。",
+      "w": "定時自檢自癒。",
+      "r": "先自救，救不了才告警給我。"
+    },
+    {
+      "id": "heartbeat",
+      "b": "ops",
+      "k": "service",
+      "s": "外部心跳",
+      "p": "NAS 整台倒了，守衛自己也發不出告警。",
+      "w": "由 NAS 外面的服務等心跳。",
+      "r": "心跳斷了由它通知我。"
+    },
+    {
+      "id": "sandbox",
+      "b": "ops",
+      "k": "container",
+      "s": "審查沙箱",
+      "p": "方案附的 API 額度不用會歸零，又要讓 AI 審查程式。",
+      "w": "拿來在 NAS 上做 PR 審查與巡檢；沙箱不連網、不掛機密。",
+      "r": "平常停著，派送器帶起、跑完就停。"
+    },
+    {
+      "id": "ha",
+      "b": "home",
+      "k": "vm",
+      "s": "Home Assistant",
+      "p": "家電要依溫濕度和作息自己動。",
+      "w": "現在的分工是 HA 控制，AI 讀狀態、發提醒。",
+      "r": "HA 執行控制；AI 發現異常才找我。"
+    },
+    {
+      "id": "devices_home",
+      "b": "home",
+      "k": "device",
+      "s": "家中裝置",
+      "p": "冷氣、除濕、空氣清淨要一起管。",
+      "w": "全部接到 Home Assistant。",
+      "r": "由 HA 的自動化控制。"
+    },
+    {
+      "id": "snapshot",
+      "b": "backup",
+      "k": "package",
+      "s": "快照",
+      "p": "誤刪檔案要能救回來。",
+      "w": "定時快照。",
+      "r": "和原資料在同一組硬碟，只防誤刪。"
+    },
+    {
+      "id": "daily_backup",
+      "b": "backup",
+      "k": "package",
+      "s": "每日備份",
+      "p": "快照不防整台壞。",
+      "w": "每天另備一份到另一台機器。",
+      "r": "守衛查它新不新，太久沒更新就告警。"
+    },
+    {
+      "id": "nas2",
+      "b": "backup",
+      "k": "host",
+      "s": "第二台 NAS",
+      "p": "備份要放在另一台機器。",
+      "w": "接收每日備份。",
+      "r": "在這套系統裡只負責收備份。"
+    },
+    {
+      "id": "ha_backup",
+      "b": "backup",
+      "k": "storage",
+      "s": "HA 備份",
+      "p": "HA 設定壞了要能還原。",
+      "w": "HA 每日自動備份多放一份。",
+      "r": "守衛查它新不新。"
+    },
+    {
+      "id": "llm",
+      "b": "ext",
+      "k": "service",
+      "s": "LLM 供應商",
+      "p": "agent 需要模型。",
+      "w": "用哪個模型由設定檔決定，分層使用。",
+      "r": "設定由我定。"
+    },
+    {
+      "id": "mail",
+      "b": "ext",
+      "k": "service",
+      "s": "信箱（唯讀）",
+      "p": "釣魚信要早點發現。",
+      "w": "只讀信，用規則判級。",
+      "r": "只讀不寄。"
+    }
+  ],
+  "edges": [
+    {
+      "f": "guard",
+      "t": "heartbeat",
+      "l": "定時心跳",
+      "k": "push"
+    },
+    {
+      "f": "sync_dev",
+      "t": "sync_nas",
+      "l": "雙向同步（只看檔案，不看分支）",
+      "k": "sync"
+    },
+    {
+      "f": "dispatcher",
+      "t": "github",
+      "l": "推分支、開 PR、合併",
+      "k": "cd",
+      "m": true
+    },
+    {
+      "f": "cloud_session",
+      "t": "github",
+      "l": "推分支、開 PR（只開不合併）",
+      "k": "cd"
+    },
+    {
+      "f": "github",
+      "t": "ci1",
+      "l": "派 CI 工作",
+      "k": "cd"
+    },
+    {
+      "f": "github",
+      "t": "ci2",
+      "l": "派 CI 工作",
+      "k": "cd"
+    },
+    {
+      "f": "github",
+      "t": "deployer",
+      "l": "派部署工作",
+      "k": "cd"
+    },
+    {
+      "f": "github",
+      "t": "mcp_ci",
+      "l": "MCP repo 的 CI",
+      "k": "cd"
+    },
+    {
+      "f": "deployer",
+      "t": "portal",
+      "l": "部署入口網站",
+      "k": "cd",
+      "m": true
+    },
+    {
+      "f": "deployer",
+      "t": "sync_nas",
+      "l": "部署也寫進 NAS 工作區",
+      "k": "cd"
+    },
+    {
+      "f": "guard",
+      "t": "mcp_srv",
+      "l": "看部署旗標，重建 MCP 服務",
+      "k": "cd"
+    },
+    {
+      "f": "cowork",
+      "t": "sync_dev",
+      "l": "研究報告寫進同步夾",
+      "k": "sync"
+    },
+    {
+      "f": "cowork",
+      "t": "mcp_srv",
+      "l": "用 MCP 工具（開發機離線就缺席）",
+      "k": "api"
+    },
+    {
+      "f": "dev_tasks",
+      "t": "sync_dev",
+      "l": "用量讀數寫進同步夾",
+      "k": "sync"
+    },
+    {
+      "f": "gateway",
+      "t": "llm",
+      "l": "對話、心跳、夜間記憶整理",
+      "k": "api",
+      "m": true
+    },
+    {
+      "f": "gateway",
+      "t": "telegram",
+      "l": "回覆、公告與排程推播",
+      "k": "push",
+      "m": true
+    },
+    {
+      "f": "gateway",
+      "t": "ha",
+      "l": "定時讀家電狀態",
+      "k": "api",
+      "m": true
+    },
+    {
+      "f": "gateway",
+      "t": "portal",
+      "l": "排程寫的快取由網站讀",
+      "k": "api"
+    },
+    {
+      "f": "gateway",
+      "t": "mail",
+      "l": "讀信判斷釣魚（唯讀）",
+      "k": "api"
+    },
+    {
+      "f": "tunnel",
+      "t": "tunnel_client",
+      "l": "隧道",
+      "k": "tunnel"
+    },
+    {
+      "f": "telegram",
+      "t": "tunnel",
+      "l": "訊息經隧道進來",
+      "k": "tunnel",
+      "m": true
+    },
+    {
+      "f": "tunnel_client",
+      "t": "gateway",
+      "l": "Telegram 訊息入口",
+      "k": "tunnel",
+      "m": true
+    },
+    {
+      "f": "tunnel_client",
+      "t": "portal",
+      "l": "入口網站入口（要登入）",
+      "k": "tunnel"
+    },
+    {
+      "f": "tunnel_client",
+      "t": "mcp_srv",
+      "l": "MCP 入口（要金鑰）",
+      "k": "tunnel"
+    },
+    {
+      "f": "tunnel_client",
+      "t": "ha",
+      "l": "Home Assistant 入口",
+      "k": "tunnel"
+    },
+    {
+      "f": "mcp_srv",
+      "t": "cli",
+      "l": "把指令交給 agent",
+      "k": "api"
+    },
+    {
+      "f": "mcp_srv",
+      "t": "inbox",
+      "l": "雲端產出投遞",
+      "k": "sync"
+    },
+    {
+      "f": "inbox",
+      "t": "gateway",
+      "l": "驗收合格才搬成正式檔",
+      "k": "sync"
+    },
+    {
+      "f": "guard",
+      "t": "cli",
+      "l": "探測與自癒",
+      "k": "api"
+    },
+    {
+      "f": "guard",
+      "t": "sandbox",
+      "l": "帶起審查沙箱",
+      "k": "api"
+    },
+    {
+      "f": "guard",
+      "t": "daily_backup",
+      "l": "查每日備份新不新",
+      "k": "api"
+    },
+    {
+      "f": "guard",
+      "t": "ha_backup",
+      "l": "查 HA 備份新不新",
+      "k": "api"
+    },
+    {
+      "f": "rd_client",
+      "t": "rd_relay",
+      "l": "經中繼連線",
+      "k": "tunnel"
+    },
+    {
+      "f": "vpn",
+      "t": "rd_relay",
+      "l": "私有網路路由",
+      "k": "tunnel"
+    },
+    {
+      "f": "phone",
+      "t": "vpn",
+      "l": "在外面走私有網路",
+      "k": "tunnel"
+    },
+    {
+      "f": "laptop",
+      "t": "vpn",
+      "l": "在外面走私有網路",
+      "k": "tunnel"
+    },
+    {
+      "f": "laptop",
+      "t": "rd_relay",
+      "l": "經中繼連回開發機",
+      "k": "tunnel"
+    },
+    {
+      "f": "phone",
+      "t": "dispatcher",
+      "l": "用手機接手 Claude Code 工作階段",
+      "k": "api",
+      "m": true
+    },
+    {
+      "f": "phone",
+      "t": "ha",
+      "l": "HA App 回報",
+      "k": "push"
+    },
+    {
+      "f": "telegram",
+      "t": "dispatcher",
+      "l": "調度員收 Telegram 訊息（工作階段開著才收得到）",
+      "k": "push"
+    },
+    {
+      "f": "duet",
+      "t": "dispatcher",
+      "l": "跨工作階段訊息（不算授權）",
+      "k": "api"
+    },
+    {
+      "f": "dispatcher",
+      "t": "portal",
+      "l": "部署後打實際功能做複驗",
+      "k": "api"
+    },
+    {
+      "f": "dispatcher",
+      "t": "cli",
+      "l": "處理正式環境設定；問答檔經同步夾往來",
+      "k": "api"
+    },
+    {
+      "f": "dispatcher",
+      "t": "review",
+      "l": "找外部模型討論",
+      "k": "api"
+    },
+    {
+      "f": "review",
+      "t": "llm",
+      "l": "外部模型 API",
+      "k": "api"
+    },
+    {
+      "f": "portal",
+      "t": "portal_data",
+      "l": "看板與狀態庫",
+      "k": "sync"
+    },
+    {
+      "f": "devices_home",
+      "t": "ha",
+      "l": "各家整合；由 HA 自動化控制",
+      "k": "api"
+    },
+    {
+      "f": "ha",
+      "t": "ha_backup",
+      "l": "每日自動備份",
+      "k": "sync"
+    },
+    {
+      "f": "sync_nas",
+      "t": "snapshot",
+      "l": "工作區定時快照",
+      "k": "sync"
+    },
+    {
+      "f": "sync_nas",
+      "t": "daily_backup",
+      "l": "工作區是每日備份的來源",
+      "k": "sync",
+      "m": true
+    },
+    {
+      "f": "portal_data",
+      "t": "daily_backup",
+      "l": "資料庫傾印是備份來源",
+      "k": "sync"
+    },
+    {
+      "f": "daily_backup",
+      "t": "nas2",
+      "l": "每日備份到另一台機器",
+      "k": "sync"
+    },
+    {
+      "f": "cli",
+      "t": "gateway",
+      "l": "指令經這裡交給 gateway",
+      "k": "api"
+    }
+  ],
+  "stages": [
+    {
+      "n": "NAS＋OpenClaw",
+      "when": "2026 年 5 月前後",
+      "d": "用開源框架 OpenClaw 在 NAS 上養一個管家：gateway 收 Telegram 訊息、跑排程和對話，cli 是對它下指令的入口，全部直接呼叫模型 API。5 月有一晚費用暴增，才開始對帳。",
+      "add": [
+        "gateway",
+        "cli",
+        "llm",
+        "telegram",
+        "phone",
+        "laptop"
+      ]
+    },
+    {
+      "n": "看得到、管得到",
+      "when": "2026 年 6 月",
+      "d": "手動查日誌、重啟做了太多次，做了入口網站和 MCP 工具，從外面連進來一律走隧道；加上守衛和開發機到 NAS 的檔案同步。對帳之後，動腦的工作改走訂閱的 Cowork。",
+      "add": [
+        "portal",
+        "mcp_srv",
+        "guard",
+        "sync_nas",
+        "sync_dev",
+        "cowork",
+        "ha",
+        "tunnel",
+        "tunnel_client",
+        "devices_home",
+        "portal_data"
+      ]
+    },
+    {
+      "n": "改碼不碰正在跑的系統",
+      "when": "2026 年 7–8 月",
+      "d": "同步夾連著正式環境，在裡面切分支等於沒驗過的程式直接上線。改成在同步夾外寫、走 PR 和 CI，Claude Code 接手改碼；推播改成不用模型的腳本。",
+      "add": [
+        "dispatcher",
+        "github",
+        "ci1"
+      ]
+    },
+    {
+      "n": "出門也管得到",
+      "when": "2026 年 9–10 月",
+      "d": "人常在外面，加上私有網路和遠端桌面；開發機關著也能用雲端工作階段改碼。NAS 整台倒了守衛發不出告警，加外部心跳；部署跟 CI 搶 runner，拆出專用的部署 runner；方案附的 API 額度拿來在審查沙箱做 PR 審查。",
+      "add": [
+        "rd_relay",
+        "rd_client",
+        "vpn",
+        "cloud_session",
+        "heartbeat",
+        "snapshot",
+        "deployer",
+        "sandbox"
+      ]
+    },
+    {
+      "n": "多個 AI 分工",
+      "when": "2026 年 11 月到現在",
+      "d": "一個 AI 自己寫自己審不可靠，加了外部模型的第二意見；CI 只有一台會塞車，加第二台；快照不防整台壞，補上送到另一台機器的每日備份；手機上的 Claude Duet 也能交辦一般的事。",
+      "add": [
+        "dev_tasks",
+        "daily_backup",
+        "nas2",
+        "review",
+        "ci2",
+        "duet",
+        "mcp_ci",
+        "ha_backup",
+        "inbox",
+        "mail"
+      ]
+    }
+  ]
+}
