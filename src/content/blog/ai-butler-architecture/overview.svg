@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 536" width="1200" height="536" role="img" aria-labelledby="t d" font-family="'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif">
+<title id="t">架構總覽：第 5 階段「多個 AI 分工」</title>
+<desc id="d">五欄由左到右：使用端、入口、核心、作業、外圍。共 38 個元件、14 個區塊。</desc>
+<rect width="1200" height="536" fill="#ffffff"/>
+<text x="24" y="36" font-size="20" font-weight="700" fill="#1d1d1f">第 5 階段：多個 AI 分工</text>
+<text x="24" y="56" font-size="13" fill="#5c5c5c">38 個元件 · 12 個容器 · 53 條連線 · 14 個區塊（各階段的變化見下文）</text>
+<text x="24" y="74" font-size="13" font-weight="600" fill="#5c5c5c">使用端</text>
+<rect x="24" y="86" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="34" y="110" font-size="15" font-weight="700" fill="#1d1d1f">隨身裝置</text>
+<text x="34" y="128" font-size="12" fill="#5c5c5c">手機·筆電</text>
+<rect x="34" y="138" width="39" height="24" rx="4" fill="#f0f0f0"/>
+<text x="41" y="154.5" font-size="12.5" fill="#1d1d1f">手機</text>
+<rect x="78" y="138" width="39" height="24" rx="4" fill="#f0f0f0"/>
+<text x="85" y="154.5" font-size="12.5" fill="#1d1d1f">筆電</text>
+<rect x="24" y="186" width="216" height="144" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="34" y="210" font-size="15" font-weight="700" fill="#1d1d1f">開發機</text>
+<text x="34" y="228" font-size="12" fill="#5c5c5c">調度員·排程·審查</text>
+<rect x="34" y="238" width="154" height="24" rx="4" fill="#f0f0f0"/>
+<text x="41" y="254.5" font-size="12.5" fill="#1d1d1f">調度員（Claude Code）</text>
+<rect x="34" y="267" width="88" height="24" rx="4" fill="#f0f0f0"/>
+<text x="41" y="283.5" font-size="12.5" fill="#1d1d1f">Cowork 排程</text>
+<rect x="127" y="267" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="134" y="283.5" font-size="12.5" fill="#1d1d1f">外部審查</text>
+<rect x="34" y="296" width="77" height="24" rx="4" fill="#f0f0f0"/>
+<text x="41" y="312.5" font-size="12.5" fill="#1d1d1f">開發機排程</text>
+<text x="258" y="74" font-size="13" font-weight="600" fill="#5c5c5c">入口</text>
+<rect x="258" y="86" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="268" y="110" font-size="15" font-weight="700" fill="#1d1d1f">訊息通道</text>
+<text x="268" y="128" font-size="12" fill="#5c5c5c">Telegram·Duet</text>
+<rect x="268" y="138" width="71" height="24" rx="4" fill="#f0f0f0"/>
+<text x="275" y="154.5" font-size="12.5" fill="#1d1d1f">Telegram</text>
+<rect x="344" y="138" width="92" height="24" rx="4" fill="#f0f0f0"/>
+<text x="351" y="154.5" font-size="12.5" fill="#1d1d1f">Claude Duet</text>
+<rect x="258" y="186" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="268" y="210" font-size="15" font-weight="700" fill="#1d1d1f">對外入口</text>
+<text x="268" y="228" font-size="12" fill="#5c5c5c">雲端隧道</text>
+<rect x="268" y="238" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="275" y="254.5" font-size="12.5" fill="#1d1d1f">雲端隧道</text>
+<rect x="337" y="238" width="77" height="24" rx="4" fill="#f0f0f0"/>
+<text x="344" y="254.5" font-size="12.5" fill="#1d1d1f">隧道客戶端</text>
+<rect x="258" y="286" width="216" height="115" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="268" y="310" font-size="15" font-weight="700" fill="#1d1d1f">遠端存取</text>
+<text x="268" y="328" font-size="12" fill="#5c5c5c">私有網路·遠端桌面</text>
+<rect x="268" y="338" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="275" y="354.5" font-size="12.5" fill="#1d1d1f">私有網路</text>
+<rect x="337" y="338" width="89" height="24" rx="4" fill="#f0f0f0"/>
+<text x="344" y="354.5" font-size="12.5" fill="#1d1d1f">遠端桌面中繼</text>
+<rect x="268" y="367" width="102" height="24" rx="4" fill="#f0f0f0"/>
+<text x="275" y="383.5" font-size="12.5" fill="#1d1d1f">遠端桌面用戶端</text>
+<text x="492" y="74" font-size="13" font-weight="600" fill="#5c5c5c">核心</text>
+<rect x="492" y="86" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="502" y="110" font-size="15" font-weight="700" fill="#1d1d1f">Agent 核心</text>
+<text x="502" y="128" font-size="12" fill="#5c5c5c">gateway·cli</text>
+<rect x="502" y="138" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="509" y="154.5" font-size="12.5" fill="#1d1d1f">gateway</text>
+<rect x="571" y="138" width="36" height="24" rx="4" fill="#f0f0f0"/>
+<text x="578" y="154.5" font-size="12.5" fill="#1d1d1f">cli</text>
+<rect x="492" y="186" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="502" y="210" font-size="15" font-weight="700" fill="#1d1d1f">入口網站</text>
+<text x="502" y="228" font-size="12" fill="#5c5c5c">網站·資料卷</text>
+<rect x="502" y="238" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="509" y="254.5" font-size="12.5" fill="#1d1d1f">入口網站</text>
+<rect x="571" y="238" width="77" height="24" rx="4" fill="#f0f0f0"/>
+<text x="578" y="254.5" font-size="12.5" fill="#1d1d1f">網站資料卷</text>
+<rect x="492" y="286" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="502" y="310" font-size="15" font-weight="700" fill="#1d1d1f">MCP 服務</text>
+<text x="502" y="328" font-size="12" fill="#5c5c5c">工具·投遞匣</text>
+<rect x="502" y="338" width="67" height="24" rx="4" fill="#f0f0f0"/>
+<text x="509" y="354.5" font-size="12.5" fill="#1d1d1f">MCP 服務</text>
+<rect x="574" y="338" width="52" height="24" rx="4" fill="#f0f0f0"/>
+<text x="581" y="354.5" font-size="12.5" fill="#1d1d1f">投遞匣</text>
+<text x="726" y="74" font-size="13" font-weight="600" fill="#5c5c5c">作業</text>
+<rect x="726" y="86" width="216" height="144" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="736" y="110" font-size="15" font-weight="700" fill="#1d1d1f">程式與部署</text>
+<text x="736" y="128" font-size="12" fill="#5c5c5c">GitHub·runner</text>
+<rect x="736" y="138" width="89" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="154.5" font-size="12.5" fill="#1d1d1f">雲端工作階段</text>
+<rect x="830" y="138" width="57" height="24" rx="4" fill="#f0f0f0"/>
+<text x="837" y="154.5" font-size="12.5" fill="#1d1d1f">GitHub</text>
+<rect x="736" y="167" width="92" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="183.5" font-size="12.5" fill="#1d1d1f">CI runner 1</text>
+<rect x="833" y="167" width="92" height="24" rx="4" fill="#f0f0f0"/>
+<text x="840" y="183.5" font-size="12.5" fill="#1d1d1f">CI runner 2</text>
+<rect x="736" y="196" width="88" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="212.5" font-size="12.5" fill="#1d1d1f">部署 runner</text>
+<rect x="829" y="196" width="85" height="24" rx="4" fill="#f0f0f0"/>
+<text x="836" y="212.5" font-size="12.5" fill="#1d1d1f">MCP runner</text>
+<rect x="726" y="244" width="216" height="115" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="736" y="268" font-size="15" font-weight="700" fill="#1d1d1f">檔案同步</text>
+<text x="736" y="286" font-size="12" fill="#5c5c5c">開發機與 NAS</text>
+<rect x="736" y="296" width="114" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="312.5" font-size="12.5" fill="#1d1d1f">同步（開發機端）</text>
+<rect x="736" y="325" width="105" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="341.5" font-size="12.5" fill="#1d1d1f">同步（NAS 端）</text>
+<rect x="726" y="373" width="216" height="115" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="736" y="397" font-size="15" font-weight="700" fill="#1d1d1f">維運</text>
+<text x="736" y="415" font-size="12" fill="#5c5c5c">守衛·心跳·沙箱</text>
+<rect x="736" y="425" width="67" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="441.5" font-size="12.5" fill="#1d1d1f">NAS 守衛</text>
+<rect x="808" y="425" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="815" y="441.5" font-size="12.5" fill="#1d1d1f">外部心跳</text>
+<rect x="736" y="454" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="743" y="470.5" font-size="12.5" fill="#1d1d1f">審查沙箱</text>
+<text x="960" y="74" font-size="13" font-weight="600" fill="#5c5c5c">外圍</text>
+<rect x="960" y="86" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="970" y="110" font-size="15" font-weight="700" fill="#1d1d1f">智慧家庭</text>
+<text x="970" y="128" font-size="12" fill="#5c5c5c">HA·家中裝置</text>
+<rect x="970" y="138" width="113" height="24" rx="4" fill="#f0f0f0"/>
+<text x="977" y="154.5" font-size="12.5" fill="#1d1d1f">Home Assistant</text>
+<rect x="1088" y="138" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="1095" y="154.5" font-size="12.5" fill="#1d1d1f">家中裝置</text>
+<rect x="960" y="186" width="216" height="115" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="970" y="210" font-size="15" font-weight="700" fill="#1d1d1f">備份</text>
+<text x="970" y="228" font-size="12" fill="#5c5c5c">快照·每日備份</text>
+<rect x="970" y="238" width="39" height="24" rx="4" fill="#f0f0f0"/>
+<text x="977" y="254.5" font-size="12.5" fill="#1d1d1f">快照</text>
+<rect x="1014" y="238" width="64" height="24" rx="4" fill="#f0f0f0"/>
+<text x="1021" y="254.5" font-size="12.5" fill="#1d1d1f">每日備份</text>
+<rect x="1083" y="238" width="80" height="24" rx="4" fill="#f0f0f0"/>
+<text x="1090" y="254.5" font-size="12.5" fill="#1d1d1f">第二台 NAS</text>
+<rect x="970" y="267" width="60" height="24" rx="4" fill="#f0f0f0"/>
+<text x="977" y="283.5" font-size="12.5" fill="#1d1d1f">HA 備份</text>
+<rect x="960" y="315" width="216" height="86" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+<text x="970" y="339" font-size="15" font-weight="700" fill="#1d1d1f">外部服務</text>
+<text x="970" y="357" font-size="12" fill="#5c5c5c">LLM·信箱</text>
+<rect x="970" y="367" width="80" height="24" rx="4" fill="#f0f0f0"/>
+<text x="977" y="383.5" font-size="12.5" fill="#1d1d1f">LLM 供應商</text>
+<rect x="1055" y="367" width="89" height="24" rx="4" fill="#f0f0f0"/>
+<text x="1062" y="383.5" font-size="12.5" fill="#1d1d1f">信箱（唯讀）</text>
+</svg>

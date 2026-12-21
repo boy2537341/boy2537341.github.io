@@ -1,0 +1,33 @@
+---
+title: 從一個 agent 到多個 AI 分工
+description: 我在家自架的個人 AI 系統，半年裡分五個階段長成現在的樣子。每個階段多了什麼、為什麼加。
+pubDate: 2026-12-21
+draft: false
+tags: ['架構', 'AI agent']
+---
+
+import ArchitectureStory from '../../../components/ArchitectureStory.astro';
+
+
+這是我在家自架的個人 AI 系統。它從 NAS 上用 [OpenClaw](https://github.com/openclaw/openclaw)（開源框架）養的一個管家開始，半年長成現在的樣子：寫碼、開 PR、部署和上線複驗交給 Claude Code，我只在關鍵的地方點頭。
+
+<div class="as-wide-only">
+
+![架構總覽：五欄由左到右是使用端、入口、核心、作業、外圍，共 38 個元件](./overview.svg)
+
+</div>
+
+<span class="as-wide-only">上面是現在的樣子。</span>往下的「五個階段」有可以點的架構圖：點任何元件，可以看它要解決什麼問題、為什麼這樣設計、權責怎麼分。
+
+## 緣由
+
+這套系統最早是用 [OpenClaw](https://github.com/openclaw/openclaw)（開源框架）入門，排程和對話都交給模型、直接走 API。2026 年 5 月有一晚 API 費用暴增，我才開始認真對帳，之後做了兩件事：
+
+- **動腦的工作改走訂閱**：互動、寫碼和深度推理改用 Claude 的定額訂閱，由 Claude Code 在 PR 流程裡完成。
+- **排程改成純腳本**：NAS 上的推播和檢查大多改寫成不用模型的腳本。
+
+## 五個階段
+
+日期是紀錄上第一次出現的時間，實際裝起來可能更早。查不到日期的幾個依常理放（例如手機、筆電算一開始就有）。
+
+<ArchitectureStory />

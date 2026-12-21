@@ -1,0 +1,784 @@
+---
+// 把架構演變圖放進文章裡（文章 ai-butler-architecture 用）。
+// 桌機（≥1100px）：左邊是五個階段的文字，右邊的圖黏在畫面上，讀到哪個階段圖就切到哪個階段。
+// 手機與中間寬度：每個階段的段落裡各放一張直排的區塊圖，點區塊就地展開元件與說明。
+// 資料同一份：architecture-data.json。上線位置（若採用）：src/components/ArchitectureStory.astro。
+import data from '../data/architecture-data.json';
+---
+
+<div class="arch-story" id="as-root">
+	<div class="as-text" id="as-text"></div>
+	<noscript>
+		{data.stages.map((s, i) => (
+			<section>
+				<h3>{i + 1}. {s.n}</h3>
+				<p>{s.when}</p>
+				<p>{s.d}</p>
+			</section>
+		))}
+	</noscript>
+	<div class="as-fig" id="as-fig">
+		<div class="as-figbar" id="as-figbar" role="group" aria-label="架構階段"></div>
+		<div class="as-board" id="as-board">
+			<svg class="as-links" id="as-links" aria-hidden="true"></svg>
+			<div class="as-cols" id="as-cols"></div>
+		</div>
+		<p class="as-hint">紅色底線是這個階段新加的；箭頭是幾條主要的路徑；點元件看說明。</p>
+		<div class="as-pop" id="as-pop" hidden></div>
+	</div>
+	<script type="application/json" id="as-data" set:html={JSON.stringify(data)}></script>
+</div>
+
+<style is:global>
+	.arch-story {
+		--as-ink: var(--ink, #1d1d1f);
+		--as-mute: var(--muted, #5c5c5c);
+		--as-bg: var(--paper, #ffffff);
+		--as-soft: var(--code-bg, #f3f3f3);
+		--as-rule: var(--rule, #e4e4e4);
+		--as-red: var(--pen, #c8321e);
+		--as-line: #7d858c;
+		color: var(--as-ink);
+		margin: 2rem 0;
+	}
+	.arch-story * {
+		box-sizing: border-box;
+	}
+	/* 文章開頭的總覽圖：手機寬度縮得太小看不清，只在較寬的畫面顯示 */
+	@media (max-width: 699px) {
+		.as-wide-only {
+			display: none !important;
+		}
+	}
+	.arch-story .as-fig {
+		display: none;
+	}
+	.arch-story .as-sec {
+		padding: 0 0 2.2rem;
+	}
+	.arch-story .as-sec h2 {
+		margin: 0 0 2px;
+	}
+	.arch-story .as-when {
+		font-size: 14px;
+		color: var(--as-mute);
+		margin: 0 0 10px;
+	}
+	.arch-story .as-sec > p {
+		margin: 0 0 14px;
+	}
+	.arch-story .as-addh {
+		font-size: 14px;
+		color: var(--as-mute);
+		margin: 14px 0 4px;
+	}
+	.arch-story details.as-add {
+		border-top: 1px solid var(--as-rule);
+		padding: 8px 0;
+		font-size: 16px;
+	}
+	.arch-story details.as-add summary {
+		cursor: pointer;
+		list-style: none;
+		min-height: 32px;
+	}
+	.arch-story details.as-add summary::-webkit-details-marker {
+		display: none;
+	}
+	.arch-story details.as-add summary b {
+		box-shadow: inset 0 -3px 0 var(--as-red);
+	}
+	.arch-story details.as-add summary span {
+		color: var(--as-mute);
+		font-size: 15px;
+	}
+	.arch-story .as-dl {
+		margin: 8px 0 4px;
+		font-size: 15px;
+	}
+	.arch-story .as-dl dt {
+		color: var(--as-red);
+		font-size: 13px;
+		font-weight: 700;
+		margin-top: 8px;
+	}
+	.arch-story .as-dl dd {
+		margin: 0;
+	}
+	.arch-story .as-dl li {
+		margin: 2px 0;
+	}
+	.arch-story .as-dl ul {
+		margin: 2px 0 0;
+		padding-left: 1.1em;
+	}
+
+	/* ── 直排區塊圖（手機與中間寬度） */
+	.arch-story .as-layer {
+		border-top: 1px solid var(--as-rule);
+		border-bottom: 1px solid var(--as-rule);
+		padding: 10px 0;
+		margin: 0 0 4px;
+		max-width: 560px;
+	}
+	.arch-story .as-row {
+		display: grid;
+		grid-template-columns: 44px repeat(3, minmax(0, 1fr));
+		gap: 6px;
+		align-items: stretch;
+		margin: 0 0 6px;
+	}
+	.arch-story .as-row:last-child {
+		margin-bottom: 0;
+	}
+	.arch-story .as-rl {
+		font-size: 12px;
+		color: var(--as-mute);
+		align-self: center;
+	}
+	.arch-story .as-lb {
+		position: relative;
+		font: inherit;
+		font-size: 13px;
+		line-height: 1.25;
+		min-height: 44px;
+		padding: 4px 6px;
+		border: 1px solid var(--as-rule);
+		border-radius: 6px;
+		background: var(--as-bg);
+		color: var(--as-ink);
+		text-align: center;
+		cursor: pointer;
+	}
+	.arch-story .as-lb.as-none {
+		border: 0;
+		background: none;
+		cursor: default;
+	}
+	.arch-story .as-lb.as-newb {
+		border-color: var(--as-red);
+		background: color-mix(in srgb, var(--as-red) 9%, var(--as-bg));
+		font-weight: 700;
+	}
+	.arch-story .as-lb i {
+		position: absolute;
+		top: -7px;
+		right: -3px;
+		font-style: normal;
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 1;
+		padding: 2px 4px;
+		border-radius: 8px;
+		background: var(--as-red);
+		color: #fff;
+	}
+	.arch-story .as-lb[aria-expanded='true'] {
+		outline: 2px solid var(--as-ink);
+		outline-offset: 1px;
+	}
+	.arch-story .as-lkey {
+		font-size: 12px;
+		color: var(--as-mute);
+		margin: 6px 0 0;
+	}
+	.arch-story .as-open {
+		background: var(--as-soft);
+		border-radius: 6px;
+		padding: 10px 12px;
+		margin: 8px 0 0;
+		font-size: 15px;
+		max-width: 560px;
+	}
+	.arch-story .as-open h4 {
+		margin: 0 0 2px;
+		font-size: 16px;
+	}
+	.arch-story .as-open p {
+		margin: 0 0 8px;
+		font-size: 14px;
+		color: var(--as-mute);
+	}
+	.arch-story .as-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.arch-story .as-chip {
+		font: inherit;
+		font-size: 13px;
+		line-height: 1.2;
+		background: var(--as-bg);
+		color: var(--as-ink);
+		border: 1px solid var(--as-rule);
+		border-radius: 4px;
+		padding: 6px 8px;
+		min-height: 32px;
+		cursor: pointer;
+		text-align: start;
+	}
+	.arch-story .as-chip.as-new {
+		box-shadow: inset 0 -3px 0 var(--as-red);
+	}
+	.arch-story .as-chip.as-on {
+		background: var(--as-red);
+		border-color: var(--as-red);
+		color: #fff;
+	}
+	.arch-story .as-chip.as-nb {
+		border-color: var(--as-red);
+	}
+	.arch-story .as-chip.as-off {
+		display: none;
+	}
+
+	/* ── 桌機：左文右圖，圖黏住 */
+	@media (min-width: 1100px) {
+		.arch-story {
+			position: relative;
+			left: 50%;
+			transform: translateX(-50%);
+			width: min(1280px, calc(100vw - 40px));
+			display: grid;
+			grid-template-columns: 440px minmax(0, 1fr);
+			gap: 36px;
+			align-items: start;
+		}
+		.arch-story .as-layer,
+		.arch-story .as-open,
+		.arch-story .as-lkey {
+			display: none;
+		}
+		.arch-story .as-sec {
+			min-height: 78vh;
+			padding-bottom: 3rem;
+		}
+		.arch-story .as-sec.as-cur h2 {
+			box-shadow: inset 4px 0 0 var(--as-red);
+			padding-left: 10px;
+			margin-left: -14px;
+		}
+		.arch-story .as-fig {
+			display: block;
+			position: sticky;
+			top: 10px;
+		}
+		.arch-story .as-figbar {
+			display: flex;
+			align-items: baseline;
+			gap: 2px;
+			margin: 0 0 4px;
+			font-size: 13px;
+			color: var(--as-mute);
+		}
+		.arch-story .as-figbar button {
+			font: inherit;
+			font-size: 13px;
+			min-width: 30px;
+			min-height: 30px;
+			padding: 4px 8px;
+			border: 0;
+			border-bottom: 2px solid var(--as-rule);
+			background: none;
+			color: var(--as-mute);
+			cursor: pointer;
+		}
+		.arch-story .as-figbar button[aria-pressed='true'] {
+			color: var(--as-ink);
+			font-weight: 700;
+			border-bottom-color: var(--as-red);
+		}
+		.arch-story .as-figbar .as-now {
+			margin-left: 10px;
+			color: var(--as-ink);
+		}
+		.arch-story .as-board {
+			position: relative;
+			padding-top: 26px;
+		}
+		.arch-story svg.as-links {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			pointer-events: none;
+		}
+		.arch-story svg.as-links path {
+			fill: none;
+			stroke: var(--as-line);
+			stroke-width: 1.5;
+			stroke-linejoin: round;
+		}
+		.arch-story svg.as-links path.as-hot {
+			stroke: var(--as-red);
+			stroke-width: 2.5;
+		}
+		.arch-story svg.as-links path.as-ah {
+			fill: var(--as-line);
+			stroke: none;
+		}
+		.arch-story svg.as-links path.as-ah.as-ah-hot {
+			fill: var(--as-red);
+		}
+		.arch-story .as-cols {
+			position: relative;
+			display: grid;
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+			gap: 30px;
+		}
+		.arch-story .as-col h3 {
+			font-size: 12px;
+			color: var(--as-mute);
+			font-weight: 700;
+			margin: 0 0 6px;
+		}
+		.arch-story .as-blk {
+			background: var(--as-bg);
+			border: 1px solid var(--as-rule);
+			border-radius: 8px;
+			padding: 6px;
+			margin: 0 0 10px;
+			transition: opacity 0.2s;
+		}
+		.arch-story .as-blk > b {
+			display: block;
+			font-size: 14px;
+			line-height: 1.2;
+			margin: 0 0 6px;
+		}
+		.arch-story .as-blk.as-off {
+			opacity: 0;
+			pointer-events: none;
+		}
+		.arch-story .as-blk.as-newb {
+			border-color: var(--as-red);
+		}
+		.arch-story .as-blk .as-chips {
+			gap: 4px;
+		}
+		.arch-story .as-blk .as-chip {
+			background: var(--as-soft);
+			border-color: transparent;
+			font-size: 12.5px;
+			padding: 4px 6px;
+			min-height: 26px;
+		}
+		.arch-story .as-blk .as-chip.as-old {
+			color: var(--as-mute);
+		}
+		.arch-story .as-blk .as-chip.as-on {
+			background: var(--as-red);
+			color: #fff;
+		}
+		.arch-story .as-blk .as-chip.as-nb {
+			border-color: var(--as-red);
+		}
+		.arch-story .as-hint {
+			font-size: 12px;
+			color: var(--as-mute);
+			margin: 0;
+		}
+		.arch-story .as-pop {
+			position: relative;
+			margin-top: 8px;
+			overflow: auto;
+			background: var(--as-bg);
+			border-top: 2px solid var(--as-red);
+			padding: 10px 36px 10px 2px;
+			font-size: 14px;
+		}
+		.arch-story .as-pc {
+			display: grid;
+			grid-template-columns: 1.2fr 1fr 1fr;
+			gap: 0 22px;
+		}
+		.arch-story .as-pc .as-dl {
+			margin: 0;
+			font-size: 14px;
+		}
+		.arch-story .as-pop h4 {
+			margin: 0 28px 4px 0;
+			font-size: 17px;
+		}
+		.arch-story .as-pop .as-x {
+			position: absolute;
+			top: 4px;
+			right: 0;
+			width: 32px;
+			height: 32px;
+			border: 0;
+			background: none;
+			font-size: 20px;
+			cursor: pointer;
+			color: var(--as-mute);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.arch-story .as-blk {
+			transition: none;
+		}
+	}
+</style>
+
+<script is:inline>
+	(() => {
+		const $ = (id) => document.getElementById(id);
+		const D = JSON.parse($('as-data').textContent);
+		const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+		const root = $('as-root');
+		const node = Object.fromEntries(D.nodes.map((n) => [n.id, n]));
+		const colOf = {};
+		D.cols.forEach((c, i) => c.b.forEach((b) => (colOf[b] = i)));
+		const sets = [];
+		let acc = [];
+		D.stages.forEach((s) => {
+			acc = acc.concat(s.add);
+			sets.push(new Set(acc));
+		});
+		const firstStage = {};
+		D.stages.forEach((s, i) => s.add.forEach((id) => (firstStage[id] = i)));
+		const liveEdges = (st) => D.edges.filter((e) => sets[st].has(e.f) && sets[st].has(e.t));
+		const wide = () => matchMedia('(min-width:1100px)').matches;
+
+		// 元件說明（兩種版面共用）：問題、設計、權責、往外與進來的連線
+		function detail(id, st) {
+			const n = node[id];
+			const E = liveEdges(st);
+			const out = E.filter((e) => e.f === id);
+			const inn = E.filter((e) => e.t === id);
+			const li = (e, other) => `<li>${esc(node[other].s)}：${esc(e.l)}</li>`;
+			return `<dl class="as-dl"><dt>為什麼這樣設計</dt><dd>${esc(n.w)}</dd><dt>權責</dt><dd>${esc(n.r)}</dd>${out.length ? `<dt>它去找誰</dt><dd><ul>${out.map((e) => li(e, e.t)).join('')}</ul></dd>` : ''}${inn.length ? `<dt>誰來找它</dt><dd><ul>${inn.map((e) => li(e, e.f)).join('')}</ul></dd>` : ''}</dl>`;
+		}
+
+		// ── 文字段落：每階段一節；手機在節內放直排區塊圖
+		function layer(st) {
+			const L = sets[st];
+			const rows = D.cols
+				.map((c) => {
+					const cells = c.b.map((b) => {
+						const ns = D.nodes.filter((n) => n.b === b && L.has(n.id));
+						if (!ns.length) return '<span class="as-lb as-none"></span>';
+						const added = ns.filter((n) => firstStage[n.id] === st).length;
+						const isNew = added === ns.length && st > 0;
+						return `<button type="button" class="as-lb${isNew ? ' as-newb' : ''}" data-b="${b}" data-st="${st}" aria-expanded="false">${esc(D.blocks[b].l)}${added && !isNew && st > 0 ? `<i>+${added}</i>` : ''}</button>`;
+					});
+					while (cells.length < 3) cells.push('<span class="as-lb as-none"></span>');
+					return `<div class="as-row"><span class="as-rl">${esc(c.t)}</span>${cells.join('')}</div>`;
+				})
+				.join('');
+			return `<div class="as-layer" role="group" aria-label="第 ${st + 1} 階段的區塊">${rows}</div><p class="as-lkey">${st > 0 ? '紅框是這個階段新出現的區塊，紅色數字是既有區塊多了幾個元件。' : ''}點區塊看裡面有什麼。</p><div class="as-open" id="as-open-${st}" hidden></div>`;
+		}
+		$('as-text').innerHTML = D.stages
+			.map(
+				(s, i) =>
+					`<section class="as-sec" id="as-s${i}" data-s="${i}"><h2>${i + 1}. ${esc(s.n)}</h2><p class="as-when">${esc(s.when)}</p><p>${esc(s.d)}</p>${layer(i)}<p class="as-addh">${i === 0 ? '一開始有的' : '這個階段新加的'}（${s.add.length}）</p>${s.add
+						.map((id) => `<details class="as-add" data-n="${id}" data-st="${i}"><summary><b>${esc(node[id].s)}</b>　<span>${esc(node[id].p)}</span></summary>${detail(id, i)}</details>`)
+						.join('')}</section>`,
+			)
+			.join('');
+
+		// 手機：點區塊，在圖的正下方展開
+		$('as-text').addEventListener('click', (ev) => {
+			const b = ev.target.closest('.as-lb[data-b]');
+			if (b) {
+				const st = +b.dataset.st;
+				const box = $('as-open-' + st);
+				const was = b.getAttribute('aria-expanded') === 'true';
+				b.closest('.as-layer')
+					.querySelectorAll('.as-lb[data-b]')
+					.forEach((x) => x.setAttribute('aria-expanded', 'false'));
+				if (was) {
+					box.hidden = true;
+					return;
+				}
+				b.setAttribute('aria-expanded', 'true');
+				const blk = D.blocks[b.dataset.b];
+				const ns = D.nodes.filter((n) => n.b === b.dataset.b && sets[st].has(n.id));
+				box.hidden = false;
+				box.innerHTML = `<h4>${esc(blk.l)}</h4><p>${esc(blk.d)}</p><div class="as-chips">${ns.map((n) => `<button type="button" class="as-chip${firstStage[n.id] === st && st > 0 ? ' as-new' : ''}" data-n="${n.id}" data-st="${st}">${esc(n.s)}</button>`).join('')}</div><div class="as-one"></div>`;
+				return;
+			}
+			const c = ev.target.closest('.as-open .as-chip');
+			if (c) {
+				const box = c.closest('.as-open');
+				const on = c.classList.contains('as-on');
+				box.querySelectorAll('.as-chip').forEach((x) => x.classList.remove('as-on'));
+				const one = box.querySelector('.as-one');
+				if (on) {
+					one.innerHTML = '';
+					return;
+				}
+				c.classList.add('as-on');
+				one.innerHTML = `<dl class="as-dl"><dt>要解決的問題</dt><dd>${esc(node[c.dataset.n].p)}</dd></dl>${detail(c.dataset.n, +c.dataset.st)}`;
+			}
+		});
+
+		// ── 桌機：黏住的圖
+		let stage = 0;
+		let sel = null;
+		$('as-figbar').innerHTML = D.stages.map((s, i) => `<button type="button" data-s="${i}" aria-pressed="false" aria-label="第 ${i + 1} 階段：${esc(s.n)}">${i + 1}</button>`).join('') + '<span class="as-now" id="as-now"></span>';
+		$('as-cols').innerHTML = D.cols
+			.map(
+				(c) =>
+					`<div class="as-col"><h3>${esc(c.t)}</h3>${c.b
+						.map((b) => `<div class="as-blk" id="as-b-${b}" data-b="${b}"><b>${esc(D.blocks[b].l)}</b><div class="as-chips">${D.nodes.filter((n) => n.b === b).map((n) => `<button type="button" class="as-chip" data-n="${n.id}">${esc(n.s)}</button>`).join('')}</div></div>`)
+						.join('')}</div>`,
+			)
+			.join('');
+		const svg = $('as-links');
+		// ── 走線：全部直角加小圓角。每條線在區塊邊上有自己的接點、在欄與欄之間有自己的線道；
+		//    同一個區塊出發、跨過中間幾欄的線共用一條主幹（走圖上方的通道），到目的地那一欄才分岔。
+		const RAD = 5;
+		function poly(raw) {
+			const pts = raw.filter((p, i) => i === 0 || Math.abs(p[0] - raw[i - 1][0]) > 0.5 || Math.abs(p[1] - raw[i - 1][1]) > 0.5);
+			let d = `M${pts[0][0]} ${pts[0][1]}`;
+			for (let i = 1; i < pts.length - 1; i++) {
+				const [x0, y0] = pts[i - 1];
+				const [x1, y1] = pts[i];
+				const [x2, y2] = pts[i + 1];
+				const r = Math.min(RAD, Math.hypot(x1 - x0, y1 - y0) / 2, Math.hypot(x2 - x1, y2 - y1) / 2);
+				const ux = Math.sign(x1 - x0);
+				const uy = Math.sign(y1 - y0);
+				const vx = Math.sign(x2 - x1);
+				const vy = Math.sign(y2 - y1);
+				d += ` L${x1 - ux * r} ${y1 - uy * r} Q${x1} ${y1} ${x1 + vx * r} ${y1 + vy * r}`;
+			}
+			const l = pts[pts.length - 1];
+			return d + ` L${l[0]} ${l[1]}`;
+		}
+		function routeAll(pairs, box) {
+			const rc = {};
+			const R = (id) => {
+				if (!rc[id]) {
+					const r = $('as-b-' + id).getBoundingClientRect();
+					rc[id] = { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top };
+				}
+				return rc[id];
+			};
+			const colBox = [...root.querySelectorAll('#as-cols .as-col')].map((el) => {
+				const r = el.getBoundingClientRect();
+				return { l: r.left - box.left, r: r.right - box.left };
+			});
+			const last = colBox.length - 1;
+			// 每條線要用到的：出發接點、到達接點、線道（欄間直線）、通道（圖上方橫線）
+			const ports = {}; // 區塊|邊 → [{key, sort}]
+			const lanes = {}; // 欄間編號 → [{key, bias}]
+			const tops = []; // [{key, span}]
+			const port = (blk, side, key, sort) => {
+				const k = blk + '|' + side;
+				(ports[k] = ports[k] || []).some((p) => p.key === key) || ports[k].push({ key, sort });
+			};
+			const lane = (g, key, bias) => {
+				(lanes[g] = lanes[g] || []).some((p) => p.key === key) || lanes[g].push({ key, bias });
+			};
+			const plan = pairs.map((p) => {
+				const ca = colOf[p.a];
+				const cb = colOf[p.b];
+				const id = p.a + '>' + p.b;
+				const A = R(p.a);
+				const B = R(p.b);
+				if (ca === cb) {
+					// 同一欄：從同一側繞出去再回來（最後一欄繞左邊）
+					const side = ca === last ? 'l' : 'r';
+					const g = ca === last ? ca - 1 : ca;
+					port(p.a, side, id, B.t);
+					port(p.b, side, id, A.t);
+					lane(g, id, side === 'r' ? -1 : 1);
+					return { ...p, kind: 'same', side, g, sk: id, tk: id, lk: id };
+				}
+				const fwd = ca < cb;
+				const sa = fwd ? 'r' : 'l';
+				const sb = fwd ? 'l' : 'r';
+				if (Math.abs(ca - cb) === 1) {
+					const g = Math.min(ca, cb);
+					port(p.a, sa, id, B.t);
+					port(p.b, sb, id, A.t);
+					lane(g, id, 0);
+					return { ...p, kind: 'adj', sa, sb, g, sk: id, tk: id, lk: id };
+				}
+				const trunk = p.a + (fwd ? '|→' : '|←');
+				const gs = fwd ? ca : ca - 1;
+				const gt = fwd ? cb - 1 : cb;
+				port(p.a, sa, trunk, -1e9);
+				port(p.b, sb, id, -1e8);
+				lane(gs, trunk + '|出', fwd ? -1 : 1);
+				lane(gt, trunk + '|進', fwd ? 1 : -1);
+				const tp = tops.find((x) => x.key === trunk);
+				if (tp) tp.span = Math.max(tp.span, Math.abs(ca - cb));
+				else tops.push({ key: trunk, span: Math.abs(ca - cb) });
+				return { ...p, kind: 'long', sa, sb, gs, gt, sk: trunk, tk: id, trunk };
+			});
+			// 接點：沿區塊的邊由上往下排
+			const py = {};
+			Object.keys(ports).forEach((k) => {
+				const blk = k.split('|')[0];
+				const r = R(blk);
+				const list = ports[k].sort((x, y) => x.sort - y.sort);
+				const room = Math.max(0, r.b - r.t - 26);
+				const step = list.length > 1 ? Math.min(12, room / (list.length - 1)) : 0;
+				list.forEach((p, i) => (py[k + '|' + p.key] = r.t + 15 + i * step));
+			});
+			// 線道：欄間由左到右排——只連左邊區塊的靠左、只連右邊的靠右、兩邊都連的在中間
+			const lx = {};
+			Object.keys(lanes).forEach((g) => {
+				const gl = colBox[+g].r;
+				const gr = colBox[+g + 1].l;
+				const list = lanes[g].sort((x, y) => x.bias - y.bias);
+				const room = Math.max(0, gr - gl - 12);
+				const step = list.length > 1 ? Math.min(7, room / (list.length - 1)) : 0;
+				const x0 = (gl + gr) / 2 - (step * (list.length - 1)) / 2;
+				list.forEach((p, i) => (lx[g + '|' + p.key] = Math.round((x0 + i * step) * 2) / 2));
+			});
+			// 通道：跨得遠的走最上面
+			const ty = {};
+			tops.sort((x, y) => y.span - x.span);
+			const tstep = tops.length > 1 ? Math.min(7, 16 / (tops.length - 1)) : 0;
+			tops.forEach((p, i) => (ty[p.key] = 4.5 + i * tstep));
+			return plan.map((p) => {
+				const A = R(p.a);
+				const B = R(p.b);
+				let pts;
+				if (p.kind === 'same') {
+					const ya = py[p.a + '|' + p.side + '|' + p.sk];
+					const yb = py[p.b + '|' + p.side + '|' + p.tk];
+					const x = lx[p.g + '|' + p.lk];
+					const ea = p.side === 'r' ? A.r : A.l;
+					const eb = p.side === 'r' ? B.r + 1 : B.l - 1;
+					pts = [[ea, ya], [x, ya], [x, yb], [eb, yb]];
+				} else {
+					const ya = py[p.a + '|' + p.sa + '|' + p.sk];
+					const yb = py[p.b + '|' + p.sb + '|' + p.tk];
+					const ea = p.sa === 'r' ? A.r : A.l;
+					const eb = p.sb === 'l' ? B.l - 1 : B.r + 1;
+					if (p.kind === 'adj') {
+						const x = lx[p.g + '|' + p.lk];
+						pts = [[ea, ya], [x, ya], [x, yb], [eb, yb]];
+					} else {
+						const xs = lx[p.gs + '|' + p.trunk + '|出'];
+						const xt = lx[p.gt + '|' + p.trunk + '|進'];
+						const y = ty[p.trunk];
+						pts = [[ea, ya], [xs, ya], [xs, y], [xt, y], [xt, yb], [eb, yb]];
+					}
+				}
+				return { cls: p.cls, d: poly(pts) };
+			});
+		}
+		function draw() {
+			if (!wide()) return;
+			const L = sets[stage];
+			const box = $('as-board').getBoundingClientRect();
+			svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+			const E = liveEdges(stage);
+			const seen = new Set();
+			const pairs = [];
+			const add = (e, cls) => {
+				const a = node[e.f].b;
+				const b = node[e.t].b;
+				if (a === b || seen.has(a + '>' + b)) return;
+				seen.add(a + '>' + b);
+				pairs.push({ a, b, cls });
+			};
+			const nb = new Set();
+			if (sel) {
+				E.forEach((e) => {
+					if (e.f === sel || e.t === sel) {
+						add(e, 'as-hot');
+						nb.add(e.f === sel ? e.t : e.f);
+					}
+				});
+			}
+			E.filter((e) => e.m).forEach((e) => add(e, 'as-main'));
+			const routed = routeAll(pairs, box);
+			// 先畫灰的主幹線，再畫紅的（選到的元件的線壓在上面）
+			const out = routed
+				.sort((x, y) => (x.cls === 'as-hot') - (y.cls === 'as-hot'))
+				.map((r) => `<path class="${r.cls}" marker-end="url(#as-ah-${r.cls === 'as-hot' ? 'hot' : 'main'})" d="${r.d}"/>`);
+			svg.innerHTML =
+				'<defs><marker id="as-ah-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="as-ah"/></marker><marker id="as-ah-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" class="as-ah as-ah-hot"/></marker></defs>' +
+				out.join('');
+			root.querySelectorAll('.as-blk .as-chip').forEach((el) => {
+				const id = el.dataset.n;
+				el.classList.toggle('as-off', !L.has(id));
+				el.classList.toggle('as-new', firstStage[id] === stage && stage > 0);
+				el.classList.toggle('as-old', firstStage[id] !== stage && stage > 0);
+				el.classList.toggle('as-on', sel === id);
+				el.classList.toggle('as-nb', nb.has(id));
+			});
+			root.querySelectorAll('.as-blk').forEach((el) => {
+				const ns = D.nodes.filter((n) => n.b === el.dataset.b && L.has(n.id));
+				el.classList.toggle('as-off', !ns.length);
+				el.classList.toggle('as-newb', stage > 0 && ns.length > 0 && ns.every((n) => firstStage[n.id] === stage));
+			});
+		}
+		function setStage(i) {
+			if (i === stage && $('as-figbar').querySelector('[aria-pressed="true"]')) return;
+			stage = i;
+			if (sel && !sets[stage].has(sel)) pop(null);
+			$('as-figbar')
+				.querySelectorAll('button')
+				.forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.s === stage)));
+			root.querySelectorAll('.as-sec').forEach((s) => s.classList.toggle('as-cur', +s.dataset.s === stage));
+			$('as-now').textContent = `${D.stages[stage].n}（${D.stages[stage].when}）`;
+			draw();
+			requestAnimationFrame(draw);
+		}
+		function pop(id) {
+			sel = id;
+			const p = $('as-pop');
+			if (!id) {
+				p.hidden = true;
+				p.innerHTML = '';
+			} else {
+				const n = node[id];
+				p.hidden = false;
+				const E = liveEdges(stage);
+				const li = (e, other) => `<li>${esc(node[other].s)}：${esc(e.l)}</li>`;
+				const out = E.filter((e) => e.f === id);
+				const inn = E.filter((e) => e.t === id);
+				p.innerHTML = `<button type="button" class="as-x" aria-label="關閉">×</button><h4>${esc(n.s)}　<span style="font-size:13px;font-weight:400;color:var(--as-mute)">${esc(D.blocks[n.b].l)} · 第 ${firstStage[id] + 1} 階段加入</span></h4><div class="as-pc"><dl class="as-dl"><dt>要解決的問題</dt><dd>${esc(n.p)}</dd><dt>為什麼這樣設計</dt><dd>${esc(n.w)}</dd><dt>權責</dt><dd>${esc(n.r)}</dd></dl><dl class="as-dl"><dt>它去找誰</dt><dd>${out.length ? `<ul>${out.map((e) => li(e, e.t)).join('')}</ul>` : '沒有'}</dd></dl><dl class="as-dl"><dt>誰來找它</dt><dd>${inn.length ? `<ul>${inn.map((e) => li(e, e.f)).join('')}</ul>` : '沒有'}</dd></dl></div>`;
+			}
+			draw();
+			if (id) p.style.maxHeight = Math.max(110, window.innerHeight - p.getBoundingClientRect().top - 10) + 'px';
+		}
+		$('as-cols').addEventListener('click', (ev) => {
+			const c = ev.target.closest('.as-chip');
+			if (c) pop(sel === c.dataset.n ? null : c.dataset.n);
+		});
+		$('as-pop').addEventListener('click', (ev) => {
+			if (ev.target.closest('.as-x')) pop(null);
+		});
+		document.addEventListener('keydown', (ev) => {
+			if (ev.key === 'Escape' && sel) pop(null);
+		});
+		$('as-figbar').addEventListener('click', (ev) => {
+			const b = ev.target.closest('[data-s]');
+			if (b) $('as-s' + b.dataset.s).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+		});
+		// 文字清單打開哪一項，圖上就標哪一項（桌機）
+		$('as-text').addEventListener('toggle', (ev) => {
+			const d = ev.target;
+			if (!wide() || !d.matches || !d.matches('details.as-add')) return;
+			if (d.open) {
+				setStage(+d.dataset.st);
+				pop(null);
+				sel = d.dataset.n;
+				draw();
+			} else if (sel === d.dataset.n) {
+				sel = null;
+				draw();
+			}
+		}, true);
+		// 讀到哪一節，圖就切到哪個階段
+		const io = new IntersectionObserver(
+			(es) => {
+				es.forEach((e) => {
+					if (e.isIntersecting) setStage(+e.target.dataset.s);
+				});
+			},
+			{ rootMargin: '-35% 0px -60% 0px' },
+		);
+		root.querySelectorAll('.as-sec').forEach((s) => io.observe(s));
+		new ResizeObserver(draw).observe($('as-board'));
+		setStage(0);
+	})();
+</script>
