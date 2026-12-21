@@ -100,11 +100,11 @@ for (const w of [1280, 1440]) {
 					const jog = Math.abs(ss[1].b[1] - ss[1].a[1]);
 					expect(jog, `${id}→${p.t}：折了一個 ${jog}px 的小彎`).toBeGreaterThan(2 * RAD);
 				}
-				// 色線的每一段：要嘛疊在某一條同方向的灰線上（完全重疊），要嘛跟每一條都隔 3px 以上；不能隔一兩個像素貼著走。
-				// 窄螢幕灰線彼此本來就只隔 2.5px，色線疊在其中一條上時會靠近隔壁那條，那不算。
+				// 色線的每一段：要嘛走在某一條灰線用的同一條線道上（座標完全一樣），要嘛跟旁邊每一條灰線都隔 3px 以上；不能自己另開一條、隔一兩個像素貼著走。
+				// 窄螢幕欄間只放得下幾條線道，灰線彼此本來就只隔 2.5px：色線借用其中一條線道時會靠近隔壁那條，那不算。
 				const hug = (s, list, ax) => {
 					const near = list.filter((q) => overlap(s.a[1 - ax], s.b[1 - ax], q.a[1 - ax], q.b[1 - ax]) >= 4).map((q) => Math.abs(s.a[ax] - q.a[ax]));
-					return near.some((d) => d < 0.01) ? undefined : near.find((d) => d < 3);
+					return list.some((q) => Math.abs(s.a[ax] - q.a[ax]) < 0.01) ? undefined : near.find((d) => d < 3);
 				};
 				for (const s of ss) {
 					const d = s.vert ? hug(s, greyV, 0) : hug(s, greyH, 1);
