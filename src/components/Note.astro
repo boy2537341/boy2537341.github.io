@@ -1,0 +1,32 @@
+---
+// 「小管家補充」框：文章內文裡想補一句旁白時用（MDX 裡 import 進來）。
+//   <Note>這裡寫補充。</Note>
+import Mascot from './Mascot.astro';
+---
+
+<aside class="note" aria-label="小管家補充">
+	<Mascot mood="think" size={44} />
+	<div class="body"><b>小管家補充：</b><slot /></div>
+</aside>
+
+<style>
+	.note {
+		display: grid;
+		grid-template-columns: 44px minmax(0, 1fr);
+		gap: 12px;
+		background: var(--card);
+		border: 1px dashed var(--line);
+		border-radius: 14px;
+		padding: 12px 14px;
+		margin: 1.2em 0;
+		font-size: 15px;
+		line-height: 1.7;
+	}
+	.body :global(p) {
+		margin: 0.3em 0 0;
+	}
+	.body :global(p:first-of-type) {
+		display: inline;
+		margin: 0;
+	}
+</style>

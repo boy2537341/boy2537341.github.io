@@ -1,0 +1,46 @@
+---
+// 架構總覽圖：把靜態 SVG 直接嵌進頁面，五個寫死的顏色換成全站配色變數，三種閱讀模式下跟著換色。
+// 來源檔不動（src/content/blog/ai-butler-architecture/overview.svg）；這裡只在建置時做字串替換。
+// 來源檔出現對照表以外的顏色時建置直接失敗，免得悄悄留下一塊不換色的地方。
+import raw from '../content/blog/ai-butler-architecture/overview.svg?raw';
+
+const MAP: Record<string, string> = {
+	'#ffffff': 'var(--card)',
+	'#1d1d1f': 'var(--ink)',
+	'#5c5c5c': 'var(--soft)',
+	'#f0f0f0': 'var(--tag)',
+	'#d9d9d9': 'var(--line)',
+};
+const unknown = new Set<string>();
+const svg = raw
+	.replace(/(fill|stroke)="(#[0-9a-fA-F]{3,8})"/g, (_m: string, attr: string, hex: string) => {
+		const v = MAP[hex.toLowerCase()];
+		if (!v) {
+			unknown.add(hex);
+			return `${attr}="${hex}"`;
+		}
+		return `${attr}="${v}"`;
+	})
+	// 寬高交給 CSS：跟著欄寬縮放
+	.replace(/\swidth="1200"\sheight="536"/, '');
+if (unknown.size > 0) {
+	throw new Error(`overview.svg 出現對照表沒有的顏色：${[...unknown].join('、')}（請補進 OverviewFigure.astro 的 MAP）`);
+}
+---
+
+<figure class="overview-figure" set:html={svg} />
+
+<style is:global>
+	.overview-figure {
+		margin: 1.6rem 0;
+		padding: 12px;
+		background: var(--card);
+		border: 1px solid var(--line);
+		border-radius: 14px;
+	}
+	.overview-figure svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+</style>

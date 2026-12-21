@@ -1,5 +1,5 @@
 ---
-// 三種結論並排，這篇的那一種用紅筆圈起來（其餘淡灰）。conclusion 沒填就整個不出現。
+// 三種結論並排，這篇的那一種圈起來（其餘淡色）。conclusion 沒填就整個不出現。
 import { CONCLUSIONS, type ConclusionKey } from '../lib/conclusion';
 
 interface Props {
@@ -45,7 +45,8 @@ const picked = CONCLUSIONS.find((c) => c.key === value);
 		gap: 0.2rem 0.4rem;
 		align-items: center;
 		margin: 0 0 0.6rem;
-		font-family: var(--hand);
+		font-family: var(--disp);
+		font-weight: 500;
 		font-size: 1rem;
 		line-height: 1.4;
 	}
@@ -54,12 +55,12 @@ const picked = CONCLUSIONS.find((c) => c.key === value);
 	}
 	.off {
 		padding: 0.35rem 0.4rem;
-		color: #8a8a8a;
+		color: var(--soft);
 	}
 	.on {
 		position: relative;
 		padding: 0.35rem 0.75rem;
-		color: var(--pen);
+		color: var(--acc-text);
 	}
 	.on svg {
 		position: absolute;

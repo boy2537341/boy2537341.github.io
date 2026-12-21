@@ -1,7 +1,9 @@
 ---
 import { type CollectionEntry, render } from 'astro:content';
+import architecture from '../../data/architecture-data.json';
 import BlogPost from '../../layouts/BlogPost.astro';
 import { getPublishedPosts } from '../../lib/posts';
+import { countChars, readMinutes } from '../../lib/readtime';
 
 export async function getStaticPaths() {
 	const posts = await getPublishedPosts();
@@ -13,9 +15,18 @@ export async function getStaticPaths() {
 type Props = CollectionEntry<'blog'>;
 
 const post = Astro.props;
-const { Content } = await render(post);
+const { Content, headings } = await render(post);
+const body = post.body ?? '';
+// 文章裡的 <ArchitectureStory /> 在建置時是空殼（內容由資料檔在瀏覽器長出來），閱讀時間要把它的各階段說明算進去
+let chars = countChars(body);
+if (body.includes('<ArchitectureStory')) {
+	chars += architecture.stages.reduce((n, s) => n + countChars(`${s.n}${s.when}${s.d}`), 0);
+	// 各階段底下逐一列出的元件：名稱＋一句「要解決什麼」（點開才看到的細節不算）
+	chars += architecture.nodes.reduce((n, x) => n + countChars(`${x.s}${x.p}`), 0);
+}
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3).map((h) => ({ depth: h.depth, slug: h.slug, text: h.text }));
 ---
 
-<BlogPost {...post.data}>
+<BlogPost {...post.data} toc={toc} readMinutes={readMinutes(chars)}>
 	<Content />
 </BlogPost>

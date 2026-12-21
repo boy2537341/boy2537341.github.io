@@ -1,78 +1,263 @@
 ---
 import ConclusionMark from '../components/ConclusionMark.astro';
 import FormattedDate from '../components/FormattedDate.astro';
+import Mascot from '../components/Mascot.astro';
+import SeriesIcon from '../components/SeriesIcon.astro';
 import SeriesMap from '../components/SeriesMap.astro';
-import { CLAUDE_PROFILE_URL, LINKEDIN_URL, SITE_DESCRIPTION, SITE_TITLE } from '../consts';
+import { SITE_DESCRIPTION } from '../consts';
+import { SERIES } from '../data/series';
 import Page from '../layouts/Page.astro';
 import { getPublishedPosts } from '../lib/posts';
 
-const latest = (await getPublishedPosts()).slice(0, 5);
+const posts = await getPublishedPosts();
+const latest = posts.slice(0, 6);
+const first = posts[0];
+// 只列「有已發布文章」的系列
+const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.series === s.id));
 ---
 
-<Page title={SITE_TITLE} description={SITE_DESCRIPTION}>
-	<h1>駱忠宇 Chung-Yu Luo</h1>
-	<p class="lead">{SITE_DESCRIPTION}</p>
-	<p class="links">
-		<a href="/about/">關於我</a>
-		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
-		<a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude</a>
-	</p>
+<Page title="駱忠宇 Chung-Yu Luo" description={SITE_DESCRIPTION} bare>
+	<section class="hero">
+		<div class="wrap hero-in">
+			<div>
+				<h1>駱忠宇 Chung-Yu Luo</h1>
+				<p class="lead">{SITE_DESCRIPTION}</p>
+				<p class="btns">
+					<a class="btn" href={first ? `/blog/${first.id}/` : '/blog/'}>讀最新一篇</a>
+					<a class="btn ghost" href="/about/">關於我</a>
+				</p>
+			</div>
+			<div class="hm">
+				<Mascot class="m-day" mood="happy" size={200} decorative />
+				<Mascot class="m-night" mood="night" size={200} decorative />
+			</div>
+		</div>
+	</section>
 
-	<h2>最新文章</h2>
-	{
-		latest.length === 0 ? (
-			<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
-		) : (
-			<ul class="latest">
-				{latest.map((post) => (
-					<li>
-						<ConclusionMark value={post.data.conclusion} size="small" />
-						<a class="title" href={`/blog/${post.id}/`}>
-							{post.data.title}
-						</a>
-						<span class="date muted">
-							<FormattedDate date={post.data.pubDate} />
-						</span>
-					</li>
-				))}
-			</ul>
-		)
-	}
+	<section class="sec">
+		<div class="wrap">
+			<h2>最新文章</h2>
+			{
+				latest.length === 0 ? (
+					<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
+				) : (
+					<div class="cards">
+						{latest.map((post) => {
+							const s = post.data.series ? SERIES[post.data.series] : undefined;
+							return (
+								<a class="post" href={`/blog/${post.id}/`}>
+									<span class="cov" style={`--cover:${s?.cover ?? 'var(--acc)'}`}>
+										<SeriesIcon icon={s?.icon ?? 'book'} size={64} />
+									</span>
+									<span class="bd">
+										<ConclusionMark value={post.data.conclusion} size="small" />
+										<small>
+											<FormattedDate date={post.data.pubDate} />
+											{s && ` · ${s.name}`}
+										</small>
+										<h3>{post.data.title}</h3>
+									</span>
+								</a>
+							);
+						})}
+					</div>
+				)
+			}
+		</div>
+	</section>
 
-	<SeriesMap />
+	<section class="sec">
+		<div class="wrap">
+			<h2>系列</h2>
+			<div class="series">
+				{
+					usedSeries.map((s) => (
+						<div class="ser">
+							<SeriesIcon icon={s.icon} size={44} />
+							<div>
+								<b>{s.name}</b>
+								<p>{s.blurb}</p>
+							</div>
+						</div>
+					))
+				}
+				<a class="ser" href="/series/">
+					<SeriesIcon icon="flag" size={44} />
+					<div>
+						<b>鐵人賽</b>
+						<p>2026 年 8 月的 30 天連載，加兩篇番外：在家裡 NAS 上架 AI 代理人的過程。</p>
+					</div>
+				</a>
+			</div>
+		</div>
+	</section>
+
+	<section class="sec">
+		<div class="wrap">
+			<SeriesMap />
+		</div>
+	</section>
 </Page>
 
 <style>
-	.lead {
-		font-size: 1.05rem;
+	.wrap {
+		max-width: var(--wrap);
+		margin: 0 auto;
+		padding-inline: var(--gutter);
 	}
-	.links {
-		display: flex;
-		gap: 1.2rem;
+	.hero {
+		background: var(--hero);
+		color: var(--heroInk);
+		padding-block: clamp(28px, 5vw, 64px);
 	}
-	.latest {
-		list-style: none;
+	.hero-in {
+		display: grid;
+		grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+		gap: 20px;
+		align-items: center;
+	}
+	.hero h1 {
 		margin: 0;
-		padding: 0;
+		color: var(--heroInk);
+		font-size: clamp(30px, 4.6vw, 48px);
+		line-height: 1.2;
+	}
+	.lead {
+		margin: 0.7em 0 1em;
+		max-width: 30em;
+	}
+	.btns {
+		margin: 0;
+	}
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 18px;
+		border-radius: 22px;
+		background: var(--acc2);
+		color: #2b1e05;
+		font-weight: 700;
+		text-decoration: none;
+		margin: 4px 6px 0 0;
+	}
+	.btn:hover {
+		text-decoration: none;
+		filter: brightness(1.06);
+	}
+	.btn.ghost {
+		background: transparent;
+		color: inherit;
+		border: 1.5px solid currentColor;
+		font-weight: 500;
+	}
+	.hero :focus-visible {
+		outline-color: var(--acc2);
+	}
+	.hm {
+		display: grid;
+		place-items: center;
+	}
+	/* 夜間模式：色塊上的小管家換成 night 表情。純 CSS，沒有 JavaScript 也一樣（沒選過時跟系統深色） */
+	.hm :global(.m-night) {
+		display: none;
+	}
+	:global(:root[data-read='night']) .hm :global(.m-day) {
+		display: none;
+	}
+	:global(:root[data-read='night']) .hm :global(.m-night) {
+		display: block;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-read])) .hm :global(.m-day) {
+			display: none;
+		}
+		:global(:root:not([data-read])) .hm :global(.m-night) {
+			display: block;
+		}
+	}
+	.sec {
+		padding-block: clamp(20px, 3vw, 36px);
+	}
+	.sec :global(h2) {
+		margin: 0 0 14px;
+		font-size: 1.4rem;
+	}
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+		gap: 16px;
+	}
+	.post {
 		display: flex;
 		flex-direction: column;
-		gap: 1.2rem;
-	}
-	.latest li {
-		margin: 0;
-	}
-	.title {
-		display: block;
-		font-family: var(--hand);
-		font-size: 1.2rem;
-		line-height: 1.45;
+		overflow: hidden;
+		background: var(--card);
+		border: 1px solid var(--line);
+		border-radius: 16px;
+		color: var(--ink);
 		text-decoration: none;
 	}
-	.title:hover {
-		text-decoration: underline;
-		text-decoration-color: var(--pen);
+	.post:hover {
+		text-decoration: none;
+		border-color: var(--acc);
 	}
-	.date {
-		font-size: 0.82rem;
+	.cov {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 16 / 9;
+		background: color-mix(in srgb, var(--cover) 32%, var(--card));
+	}
+	.bd {
+		display: block;
+		padding: 14px 16px 16px;
+	}
+	.bd small {
+		color: var(--soft);
+	}
+	.bd h3 {
+		margin: 6px 0 0;
+		font-size: 1.1rem;
+		line-height: 1.45;
+	}
+	.series {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		gap: 14px;
+	}
+	.ser {
+		display: grid;
+		grid-template-columns: 48px minmax(0, 1fr);
+		gap: 12px;
+		align-items: start;
+		padding: 16px;
+		border-radius: 16px;
+		background: var(--tag);
+		color: var(--ink);
+		text-decoration: none;
+	}
+	a.ser:hover {
+		text-decoration: none;
+		box-shadow: 0 0 0 2px var(--acc) inset;
+	}
+	.ser b {
+		font-family: var(--disp);
+		font-size: 1.1rem;
+	}
+	.ser p {
+		margin: 2px 0 0;
+		font-size: 14.5px;
+		line-height: 1.6;
+	}
+	@media (max-width: 760px) {
+		.hero-in {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.hm {
+			justify-items: start;
+		}
+		.hm :global(svg) {
+			max-width: 180px;
+		}
 	}
 </style>

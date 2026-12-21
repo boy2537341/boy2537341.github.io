@@ -6,11 +6,19 @@ import ConclusionMark from '../components/ConclusionMark.astro';
 import Footer from '../components/Footer.astro';
 import FormattedDate from '../components/FormattedDate.astro';
 import Header from '../components/Header.astro';
+import Mascot from '../components/Mascot.astro';
+import SeriesIcon from '../components/SeriesIcon.astro';
 import { LANG, SITE_TITLE } from '../consts';
+import { SERIES } from '../data/series';
 
-type Props = CollectionEntry<'blog'>['data'];
+type Props = CollectionEntry<'blog'>['data'] & {
+	// 目錄（markdown 標題，建置時產生；有 JavaScript 時再把元件裡長出來的標題收進來）
+	toc?: { depth: number; slug: string; text: string }[];
+	readMinutes?: number;
+};
 
-const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, afterthought } = Astro.props;
+const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, afterthought, series, summary, toc = [], readMinutes } = Astro.props;
+const s = series ? SERIES[series] : undefined;
 ---
 
 <!doctype html>
@@ -28,23 +36,61 @@ const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, a
 
 	<body>
 		<Header />
-		<main>
+		<main class="art">
 			<article>
 				<header class="post-head">
-					<ConclusionMark value={conclusion} />
-					<h1>{title}</h1>
-					<p class="meta muted">
+					<p class="meta">
+						{
+							s && (
+								<span class="chip">
+									<SeriesIcon icon={s.icon} size={16} />
+									{s.name}
+								</span>
+							)
+						}
 						<FormattedDate date={pubDate} />
 						{
 							updatedDate && (
-								<>
+								<span>
 									（最後更新 <FormattedDate date={updatedDate} />）
-								</>
+								</span>
 							)
 						}
-						・{tags.join('・')}
+						{readMinutes && <span>約 {readMinutes} 分鐘</span>}
+						<span class="tags">{tags.join('・')}</span>
 					</p>
+					<h1>{title}</h1>
+					<ConclusionMark value={conclusion} />
+					{
+						summary && (
+							<section class="tldr" aria-labelledby="tldr-h">
+								<SeriesIcon icon="bulb" size={30} />
+								<p class="tldr-h" id="tldr-h">
+									三句話看懂：
+								</p>
+								<ol>
+									{summary.map((t) => (
+										<li>{t}</li>
+									))}
+								</ol>
+							</section>
+						)
+					}
 				</header>
+				{
+					toc.length > 0 && (
+						<details class="toc-m" data-toc-m>
+							<summary>目錄</summary>
+							<ul data-toc-list>
+								{toc.map((h) => (
+									<li class={h.depth === 3 ? 'd3' : undefined}>
+										<a href={`#${h.slug}`}>{h.text}</a>
+									</li>
+								))}
+							</ul>
+						</details>
+					)
+				}
 				{
 					heroImage && (
 						<figure class="hero">
@@ -52,36 +98,252 @@ const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, a
 						</figure>
 					)
 				}
-				<div class="prose">
+				<div class="prose" data-prose>
 					<slot />
 				</div>
 				{
 					afterthought && (
 						<aside class="afterthought" aria-label="事後心得">
-							<p class="label hand">事後心得</p>
-							<p class="text hand">{afterthought}</p>
+							<p class="label disp">事後心得</p>
+							<p class="text disp">{afterthought}</p>
 						</aside>
 					)
 				}
+				<div class="end">
+					<Mascot mood="happy" size={120} decorative />
+				</div>
 			</article>
+			{
+				toc.length > 0 && (
+					<aside class="toc" aria-label="目錄" data-toc-d>
+						<b>目錄</b>
+						<ul data-toc-list>
+							{toc.map((h) => (
+								<li class={h.depth === 3 ? 'd3' : undefined}>
+									<a href={`#${h.slug}`}>{h.text}</a>
+								</li>
+							))}
+						</ul>
+					</aside>
+				)
+			}
 		</main>
 		<Footer />
 	</body>
 </html>
+<script>
+	// 目錄：把文章裡所有標題（含 ArchitectureStory 在瀏覽器長出來的五個階段標題）重新收成一份，
+	// 桌機側邊目錄與手機的可收合目錄共用；捲動時標出目前段落。沒有 JavaScript 時維持建置時的 markdown 標題清單。
+	const prose = document.querySelector<HTMLElement>('[data-prose]');
+	const lists = [...document.querySelectorAll<HTMLElement>('[data-toc-list]')];
+	if (prose && lists.length) {
+		const heads = [...prose.querySelectorAll<HTMLElement>('h2[id], h3[id]')].filter((h) => h.textContent?.trim());
+		const rows = heads.map((h) => ({
+			id: h.id,
+			text: (h.textContent ?? '').trim(),
+			stage: !!h.closest('.arch-story'),
+			d3: h.tagName === 'H3' && !h.closest('.arch-story'),
+		}));
+		// 階段標題縮排在「五個階段」底下
+		for (const ul of lists) {
+			ul.replaceChildren(
+				...rows.map((r) => {
+					const li = document.createElement('li');
+					if (r.d3 || r.stage) li.className = 'd3';
+					const a = document.createElement('a');
+					a.href = `#${r.id}`;
+					a.textContent = r.text;
+					li.append(a);
+					return li;
+				}),
+			);
+		}
+		const links = lists.flatMap((ul) => [...ul.querySelectorAll<HTMLAnchorElement>('a')]);
+		const mark = (id: string) => {
+			for (const a of links) {
+				const on = a.getAttribute('href') === `#${id}`;
+				a.classList.toggle('on', on);
+				if (on) a.setAttribute('aria-current', 'true');
+				else a.removeAttribute('aria-current');
+			}
+		};
+		// 目前段落＝最後一個頂端已捲過視窗上緣下方 120px 的標題
+		const update = () => {
+			let cur = heads[0]?.id;
+			for (const h of heads) if (h.getBoundingClientRect().top <= 120) cur = h.id;
+			if (cur) mark(cur);
+		};
+		let ticking = false;
+		addEventListener(
+			'scroll',
+			() => {
+				if (ticking) return;
+				ticking = true;
+				requestAnimationFrame(() => {
+					ticking = false;
+					update();
+				});
+			},
+			{ passive: true },
+		);
+		update();
+	}
+</script>
 
 <style>
+	.art {
+		max-width: 1500px;
+		/* 兩側留白比全站的 --gutter 小：文章頁右邊有目錄，空間要留給架構圖 */
+		padding: 1.5rem clamp(16px, 2.4vw, 48px) 3rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 28px;
+	}
+	article {
+		min-width: 0;
+	}
+	/* 內文維持舒服的行寬；元件（架構圖）可以用滿欄寬 */
+	.post-head,
+	.prose > :global(*:not(.arch-story)),
+	.afterthought,
+	.toc-m,
+	.hero {
+		max-width: var(--measure);
+	}
 	.post-head {
-		margin: 0.6rem 0 1.6rem;
+		margin: 0.6rem 0 1.2rem;
 	}
 	.post-head h1 {
-		margin: 0 0 0.5rem;
+		margin: 0.4rem 0 0.6rem;
+		font-size: clamp(1.75rem, 4vw, 2.5rem);
+		line-height: 1.25;
 	}
 	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		align-items: center;
 		margin: 0;
-		font-size: 0.85rem;
+		color: var(--soft);
+		font-size: 0.88rem;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 12px;
+		border-radius: 999px;
+		background: var(--tag);
+		color: var(--ink);
+		font-size: 14px;
+	}
+	.tldr {
+		position: relative;
+		margin: 18px 0;
+		padding: 14px 16px 14px 56px;
+		border-radius: 14px;
+		background: var(--tag);
+		font-size: 15.5px;
+		line-height: 1.7;
+	}
+	.tldr :global(svg) {
+		position: absolute;
+		left: 12px;
+		top: 12px;
+	}
+	.tldr-h {
+		margin: 0 0 0.3em;
+		font-family: var(--disp);
+		font-weight: 700;
+	}
+	.tldr ol {
+		margin: 0;
+		padding-left: 1.3em;
+	}
+	.tldr li {
+		margin: 0 0 0.2em;
+	}
+	.toc-m {
+		margin: 0 0 1.4rem;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--card);
+		font-size: 15px;
+	}
+	.toc-m summary {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 14px;
+		cursor: pointer;
+		font-family: var(--disp);
+		font-weight: 700;
+	}
+	.toc-m ul,
+	.toc ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.toc-m ul {
+		padding: 0 14px 10px;
+	}
+	.toc-m :global(li),
+	.toc :global(li) {
+		margin: 0;
+	}
+	.toc-m :global(a) {
+		display: block;
+		padding: 8px 0;
+		color: var(--ink);
+	}
+	.toc-m :global(a.on),
+	.toc :global(a.on) {
+		color: var(--acc-text);
+		font-weight: 700;
+	}
+	:global(.d3) {
+		padding-left: 1em;
+	}
+	.toc {
+		display: none;
+	}
+	@media (min-width: 1000px) {
+		.art {
+			grid-template-columns: minmax(0, 1fr) 200px;
+			gap: 24px;
+		}
+		.toc-m {
+			display: none;
+		}
+		.toc {
+			display: block;
+			position: sticky;
+			top: 80px;
+			align-self: start;
+			max-height: calc(100vh - 100px);
+			overflow-y: auto;
+			padding-left: 14px;
+			border-left: 2px solid var(--line);
+			font-size: 14px;
+			line-height: 1.5;
+		}
+		.toc b {
+			display: block;
+			margin-bottom: 6px;
+			font-family: var(--disp);
+		}
+		.toc :global(a) {
+			display: block;
+			padding: 5px 0;
+			color: var(--soft);
+		}
 	}
 	.hero {
 		margin: 0 0 1.6rem;
+	}
+	.end {
+		margin: 2.5rem 0 0;
 	}
 	.afterthought {
 		display: inline-flex;
@@ -89,13 +351,14 @@ const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, a
 		gap: 0.1rem;
 		margin: 2rem 0 0.5rem;
 		padding: 0.7rem 1rem;
-		border: 1.5px dashed var(--pen);
+		border: 1.5px dashed var(--acc);
+		border-radius: 12px;
 		transform: rotate(-1.5deg);
 	}
 	.afterthought .label {
 		margin: 0;
 		font-size: 0.95rem;
-		color: var(--pen);
+		color: var(--acc-text);
 	}
 	.afterthought .text {
 		margin: 0;

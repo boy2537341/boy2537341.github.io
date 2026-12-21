@@ -1,50 +1,124 @@
 ---
 import HeaderLink from './HeaderLink.astro';
+import Mascot from './Mascot.astro';
 ---
 
-<header>
-	<a class="name" href="/">
-		駱忠宇
-		<svg aria-hidden="true" viewBox="0 0 90 10" preserveAspectRatio="none">
-			<path d="M2 6 C20 2 44 9 62 4 C72 2 82 5 88 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
-		</svg>
-	</a>
-	<nav aria-label="主選單">
-		<HeaderLink href="/blog/">文章</HeaderLink>
-		<HeaderLink href="/series/">連載</HeaderLink>
-		<HeaderLink href="/works/">成品</HeaderLink>
-		<HeaderLink href="/about/">關於</HeaderLink>
-	</nav>
+<header class="bar">
+	<div class="wrap">
+		<a class="logo" href="/">
+			<Mascot mood="hi" size={30} decorative />
+			<span>駱忠宇</span>
+		</a>
+		<nav aria-label="主選單">
+			<HeaderLink href="/blog/">文章</HeaderLink>
+			<HeaderLink href="/series/">連載</HeaderLink>
+			<HeaderLink href="/works/">成品</HeaderLink>
+			<HeaderLink href="/about/">關於</HeaderLink>
+		</nav>
+		<!-- 閱讀模式：沒有 JavaScript 時按了沒用，所以先藏起來；script 載入後才顯示 -->
+		<div class="modes" role="group" aria-label="閱讀模式" hidden>
+			<button type="button" data-mode="paper" aria-pressed="false"><i></i>紙張</button>
+			<button type="button" data-mode="green" aria-pressed="false"><i></i>豆沙綠</button>
+			<button type="button" data-mode="night" aria-pressed="false"><i></i>夜間</button>
+		</div>
+	</div>
 </header>
-<style>
-	header {
-		display: flex;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 1rem;
-		max-width: var(--measure);
-		margin: 0 auto;
-		padding: 1.2rem 1.5rem 0.6rem;
+<script>
+	const group = document.querySelector<HTMLElement>('.modes');
+	const root = document.documentElement;
+	if (group) {
+		const btns = [...group.querySelectorAll<HTMLButtonElement>('button[data-mode]')];
+		const sync = () => btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === root.getAttribute('data-read'))));
+		group.hidden = false;
+		sync();
+		// 讀者沒選過、系統深淺色改變時 data-read 會自己換，按鈕狀態跟著
+		new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-read'] });
+		group.addEventListener('click', (e) => {
+			const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-mode]');
+			if (b) (window as any).__readmode?.set(b.dataset.mode);
+		});
 	}
-	.name {
-		position: relative;
-		font-family: var(--hand);
-		font-size: 1.6rem;
-		line-height: 1.2;
+</script>
+<style>
+	.bar {
+		z-index: 5;
+		background: color-mix(in srgb, var(--bg) 88%, transparent);
+		border-bottom: 1px solid var(--line);
+	}
+	@media (min-width: 760px) {
+		.bar {
+			position: sticky;
+			top: 0;
+			backdrop-filter: blur(6px);
+		}
+	}
+	.wrap {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 18px;
+		align-items: center;
+		justify-content: space-between;
+		max-width: var(--wrap);
+		margin: 0 auto;
+		padding: 6px var(--gutter);
+	}
+	.logo {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		font-family: var(--disp);
+		font-weight: 700;
+		font-size: 1.15rem;
 		color: var(--ink);
 		text-decoration: none;
 	}
-	.name svg {
-		position: absolute;
-		left: -2px;
-		bottom: -9px;
-		width: 82px;
-		height: 9px;
-		color: var(--pen);
-	}
 	nav {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.2rem;
-		font-size: 0.92rem;
+		font-size: 0.95rem;
+	}
+	.modes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.modes[hidden] {
+		display: none;
+	}
+	.modes button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		min-width: 44px;
+		padding: 0 14px;
+		border-radius: 22px;
+		border: 1.5px solid var(--line);
+		background: var(--card);
+		color: var(--ink);
+		font: inherit;
+		font-size: 15px;
+		cursor: pointer;
+	}
+	.modes button i {
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		border: 1px solid #0003;
+	}
+	.modes button[data-mode='paper'] i {
+		background: #f5eee0;
+	}
+	.modes button[data-mode='green'] i {
+		background: #e3eddc;
+	}
+	.modes button[data-mode='night'] i {
+		background: #1c1a17;
+	}
+	.modes button[aria-pressed='true'] {
+		border-color: var(--acc);
+		box-shadow: 0 0 0 2px var(--acc) inset;
 	}
 </style>

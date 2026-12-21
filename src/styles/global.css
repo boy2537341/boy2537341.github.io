@@ -1,25 +1,87 @@
 /*
-  全站樣式：C「紅筆」版（2026-12-19 定案，樣張見部落格規劃文件）。
-  原則：白底黑字；紅色只給紅筆（圈註、底線、選中），沒有其他裝飾色；
-  標題用霞鶩文楷（手寫感），內文用思源黑體（手機長文耐讀）。
-  不用漸層、陰影卡片、左邊框引言這類模板樣式。
+  全站樣式：護眼閱讀模式版（2026-12-21 改版，照站長定的設計稿）。
+  三種模式：紙張（預設淺色）、豆沙綠、夜間。<html data-read="paper|green|night"> 決定配色，
+  由 BaseHead 的 inline script 在第一次繪製前寫好；沒有 JavaScript 時，沒有 data-read 的頁面
+  靠 @media (prefers-color-scheme: dark) 照樣用夜間配色。
+  標題用 Zen Maru Gothic（圓體），內文用 Noto Sans TC；連結是螢光筆底，不是底線。
+  所有顏色都走下面的變數，元件裡不再寫死紅、白、黑。
 */
 
+:root,
+:root[data-read='paper'] {
+	color-scheme: light;
+	--bg: #f5eee0;
+	--card: #fffaf0;
+	--ink: #2e2a24;
+	--soft: #6b6356;
+	--line: #e3d8c3;
+	--acc: #2f7d73;
+	--acc-text: #256a61; /* 要當文字用的強調色：acc 在紙張／豆沙綠底上對比不到 4.5，這個才夠 */
+	--acc2: #e9a23b;
+	--mark: #ffe08a;
+	--hero: #2f7d73;
+	--heroInk: #fffaf0;
+	--tag: #efe4cf;
+}
+:root[data-read='green'] {
+	color-scheme: light;
+	--bg: #e3eddc;
+	--card: #f1f6ec;
+	--ink: #26302a;
+	--soft: #55635a; /* 在豆沙綠的 tag 底（#d6e4cd）上 4.77；原設計稿 #5d6b60 只有 4.24 */
+	--line: #c9d8c0;
+	--acc: #3a6e8f;
+	--acc-text: #33627f;
+	--acc2: #d9883a;
+	--mark: #fbe29a;
+	--hero: #3d6b55;
+	--heroInk: #f1f6ec;
+	--tag: #d6e4cd;
+}
+:root[data-read='night'] {
+	color-scheme: dark;
+	--bg: #1c1a17;
+	--card: #25221e;
+	--ink: #e8e0d2;
+	--soft: #a89f8f;
+	--line: #3a352e;
+	--acc: #6cc3b5;
+	--acc-text: #6cc3b5;
+	--acc2: #f0b45a;
+	--mark: #5a4a22;
+	--hero: #203a36;
+	--heroInk: #e8e0d2;
+	--tag: #2f2b25;
+}
+/* 沒有 JavaScript（或 script 還沒跑）、讀者也沒選過：跟系統深色走夜間 */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-read]) {
+		color-scheme: dark;
+		--bg: #1c1a17;
+		--card: #25221e;
+		--ink: #e8e0d2;
+		--soft: #a89f8f;
+		--line: #3a352e;
+		--acc: #6cc3b5;
+		--acc-text: #6cc3b5;
+		--acc2: #f0b45a;
+		--mark: #5a4a22;
+		--hero: #203a36;
+		--heroInk: #e8e0d2;
+		--tag: #2f2b25;
+	}
+}
+
 :root {
-	--ink: #1d1d1f;
-	--ink-soft: #4a4a4a;
-	--muted: #5c5c5c; /* 白底對比 6.7:1 */
-	--rule: #e4e4e4;
-	--paper: #ffffff;
-	--pen: #c8361d; /* 紅筆；白底對比 5.3:1 */
-	--pen-on-dark: #ff6a4d;
-	--code-bg: #f3f3f3;
+	/* 程式碼區塊維持深色終端機樣式，三種模式都一樣 */
 	--term-bg: #18181a;
 	--term-fg: #e8e8e8;
-	--hand: 'LXGW WenKai TC', 'Kaiti TC', 'BiauKai', 'DFKai-SB', serif;
-	--body: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+	--disp: 'Zen Maru Gothic', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+	--body: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
 	--mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 	--measure: 680px;
+	--wrap: 1180px;
+	--gutter: max(5vw, 16px);
 }
 
 * {
@@ -27,16 +89,21 @@
 }
 html {
 	-webkit-text-size-adjust: 100%;
+	scroll-padding-top: 72px;
 }
 body {
 	margin: 0;
-	background: var(--paper);
+	background: var(--bg);
 	color: var(--ink);
 	font-family: var(--body);
-	font-size: 17px;
-	line-height: 1.85;
+	font-size: 16.5px;
+	line-height: 1.8;
 	word-wrap: break-word;
 	overflow-wrap: break-word;
+	overflow-x: clip;
+	transition:
+		background 0.3s,
+		color 0.3s;
 }
 main {
 	width: 100%;
@@ -44,15 +111,19 @@ main {
 	margin: 0 auto;
 	padding: 1.5rem 1.5rem 3rem;
 }
+main.bare {
+	max-width: none;
+	padding: 0;
+}
 
 h1,
 h2,
 h3,
 h4 {
 	margin: 0 0 0.6rem;
-	font-family: var(--hand);
-	font-weight: 400;
-	line-height: 1.35;
+	font-family: var(--disp);
+	font-weight: 700;
+	line-height: 1.3;
 	color: var(--ink);
 }
 h1 {
@@ -77,41 +148,58 @@ b {
 	font-weight: 700;
 }
 
+/* 連結：一般（導覽、按鈕、卡片等不是內文的連結）＝沒有裝飾，hover 才出現底線 */
 a {
 	color: var(--ink);
+	text-decoration: none;
+}
+a:hover {
 	text-decoration: underline;
-	text-decoration-color: var(--pen);
-	text-decoration-thickness: 1.5px;
 	text-underline-offset: 3px;
 }
-a:hover,
-a:focus-visible {
-	color: var(--pen);
-}
 :focus-visible {
-	outline: 2px solid var(--pen);
+	outline: 3px solid var(--acc-text);
 	outline-offset: 2px;
+}
+
+/* 內文連結：螢光筆底（底部 42% 螢光色）＋點狀底線。沒有 class 的 <a> 在內文段落／清單／文章裡一律套；或手動加 class="lk" */
+:is(main p, main li, main dd, main figcaption, main td, .prose) a:not([class]):not(:is(.toc, .toc-m) *),
+a.lk {
+	color: var(--ink);
+	text-decoration: none;
+	background: linear-gradient(transparent 58%, var(--mark) 58%);
+	padding: 0 2px;
+	border-bottom: 1.5px dotted var(--acc-text);
+}
+:is(main p, main li, main dd, main figcaption, main td, .prose) a:not([class]):not(:is(.toc, .toc-m) *):hover,
+a.lk:hover {
+	background: var(--mark);
+	text-decoration: none;
 }
 
 img {
 	max-width: 100%;
 	height: auto;
 }
+svg {
+	max-width: 100%;
+}
 figure {
 	margin: 1.6rem 0;
 }
 figcaption {
 	margin-top: 0.4rem;
-	font-family: var(--hand);
-	font-size: 1.05rem;
+	font-family: var(--disp);
+	font-weight: 500;
+	font-size: 1rem;
 	line-height: 1.5;
-	color: var(--pen);
+	color: var(--soft);
 }
 
 code {
 	padding: 1px 5px;
-	background: var(--code-bg);
-	border-radius: 3px;
+	background: var(--tag);
+	border-radius: 4px;
 	font-family: var(--mono);
 	font-size: 0.88em;
 }
@@ -120,7 +208,7 @@ pre {
 	padding: 1rem 1.1rem;
 	background: var(--term-bg) !important;
 	color: var(--term-fg);
-	border-radius: 4px;
+	border-radius: 8px;
 	overflow-x: auto;
 	font-size: 0.82rem;
 	line-height: 1.7;
@@ -131,14 +219,26 @@ pre > code {
 	font-size: inherit;
 }
 
-/* 引言：手寫大字＋紅筆底線（不用左邊框） */
+/* 引言：圓體大字＋一筆手寫底線（底線是遮罩，顏色跟著模式走） */
 blockquote {
+	position: relative;
 	margin: 1.8rem 0;
 	padding: 0 0 0.9rem;
-	font-family: var(--hand);
-	font-size: 1.45rem;
-	line-height: 1.5;
-	background: url('/pen/underline.svg') left bottom / min(88%, 420px) 12px no-repeat;
+	font-family: var(--disp);
+	font-weight: 500;
+	font-size: 1.4rem;
+	line-height: 1.55;
+}
+blockquote::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	width: min(88%, 420px);
+	height: 12px;
+	background: var(--acc);
+	-webkit-mask: url('/pen/underline.svg') left bottom / 100% 100% no-repeat;
+	mask: url('/pen/underline.svg') left bottom / 100% 100% no-repeat;
 }
 blockquote p {
 	margin: 0;
@@ -146,7 +246,7 @@ blockquote p {
 
 hr {
 	border: none;
-	border-top: 1px solid var(--rule);
+	border-top: 1px solid var(--line);
 	margin: 2rem 0;
 }
 table {
@@ -160,7 +260,7 @@ table {
 th,
 td {
 	padding: 0.4rem 0.6rem;
-	border-bottom: 1px solid var(--rule);
+	border-bottom: 1px solid var(--line);
 	text-align: left;
 }
 ul,
@@ -183,9 +283,10 @@ details.ai-note > summary {
 	min-height: 44px;
 	cursor: pointer;
 	list-style: none;
-	font-family: var(--hand);
+	font-family: var(--disp);
+	font-weight: 500;
 	font-size: 1.05rem;
-	color: var(--pen);
+	color: var(--acc-text);
 }
 details.ai-note > summary::-webkit-details-marker {
 	display: none;
@@ -194,18 +295,19 @@ details.ai-note > summary::before {
 	content: '';
 	width: 22px;
 	height: 22px;
-	border: 1.5px solid var(--pen);
+	border: 1.5px solid var(--acc);
 	border-radius: 50%;
 	flex: none;
 }
 details.ai-note[open] > summary::before {
-	background: var(--pen);
+	background: var(--acc);
 }
 details.ai-note > :not(summary) {
 	margin: 0.2rem 0 0;
 	padding: 0.8rem 1rem;
-	border: 1.5px solid var(--pen);
-	border-radius: 4px;
+	border: 1.5px solid var(--acc);
+	background: var(--card);
+	border-radius: 12px;
 	font-size: 0.95rem;
 	line-height: 1.75;
 }
@@ -223,7 +325,8 @@ figure.taped::after {
 	top: 0;
 	width: 64px;
 	height: 22px;
-	background: rgba(200, 200, 190, 0.55);
+	background: color-mix(in srgb, var(--acc2) 38%, var(--card));
+	opacity: 0.85;
 	z-index: 1;
 }
 figure.taped::before {
@@ -235,16 +338,18 @@ figure.taped::after {
 	transform: rotate(5deg);
 }
 
-.hand {
-	font-family: var(--hand);
+.hand,
+.disp {
+	font-family: var(--disp);
+	font-weight: 500;
 }
 .muted {
-	color: var(--muted);
+	color: var(--soft);
 }
 
 @media (min-width: 900px) {
 	body {
-		font-size: 18px;
+		font-size: 17px;
 	}
 	h1 {
 		font-size: 2.5rem;
@@ -269,4 +374,10 @@ figure.taped::after {
 	clip: rect(1px, 1px, 1px, 1px);
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+/* 程式碼區塊的註解：Shiki github-dark 預設 #6A737D 在終端機底色上對比 3.68，換成 #9aa5b1（7.08） */
+pre span[style*='#6A737D'],
+pre span[style*='#6a737d'] {
+	color: #9aa5b1 !important;
 }
