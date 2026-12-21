@@ -1,7 +1,7 @@
 ---
 import ConclusionMark from '../components/ConclusionMark.astro';
 import FormattedDate from '../components/FormattedDate.astro';
-import Mascot from '../components/Mascot.astro';
+import MascotScene from '../components/MascotScene.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import SeriesMap from '../components/SeriesMap.astro';
 import { SITE_DESCRIPTION } from '../consts';
@@ -28,8 +28,7 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 				</p>
 			</div>
 			<div class="hm">
-				<Mascot class="m-day" mood="happy" size={200} decorative />
-				<Mascot class="m-night" mood="night" size={200} decorative />
+				<MascotScene />
 			</div>
 		</div>
 	</section>
@@ -112,7 +111,7 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 	}
 	.hero-in {
 		display: grid;
-		grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
 		gap: 20px;
 		align-items: center;
 	}
@@ -157,24 +156,6 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 	.hm {
 		display: grid;
 		place-items: center;
-	}
-	/* 夜間模式：色塊上的小管家換成 night 表情。純 CSS，沒有 JavaScript 也一樣（沒選過時跟系統深色） */
-	.hm :global(.m-night) {
-		display: none;
-	}
-	:global(:root[data-read='night']) .hm :global(.m-day) {
-		display: none;
-	}
-	:global(:root[data-read='night']) .hm :global(.m-night) {
-		display: block;
-	}
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-read])) .hm :global(.m-day) {
-			display: none;
-		}
-		:global(:root:not([data-read])) .hm :global(.m-night) {
-			display: block;
-		}
 	}
 	.sec {
 		padding-block: clamp(20px, 3vw, 36px);
@@ -255,9 +236,6 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		}
 		.hm {
 			justify-items: start;
-		}
-		.hm :global(svg) {
-			max-width: 180px;
 		}
 	}
 </style>

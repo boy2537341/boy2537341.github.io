@@ -1,0 +1,120 @@
+---
+// 首頁主視覺：站長女兒的畫，每一層是透明底的圖，按資料（src/data/mascots.ts）擺在一張紙色卡片上。
+// 人和房子是真的 <button>；氣球、雲、草是裝飾（alt=""）。互動在 src/scripts/kid.ts。
+import { FAMILY } from '../data/mascots';
+const scene = FAMILY;
+---
+
+<figure class="kid">
+	<div class="paper" data-kid-scene style={`aspect-ratio:${scene.aspect}`}>
+		{
+			scene.layers.map((l) => {
+				const style = `left:${l.left}%;top:${l.top}%;width:${l.width}%`;
+				const img = <img src={l.src} width={l.w} height={l.h} alt="" decoding="async" draggable="false" />;
+				return l.kind === 'fig' ? (
+					<button type="button" class="lay fig" data-fig data-person={l.person ? '' : undefined} aria-label={l.label} style={style}>
+						{img}
+					</button>
+				) : (
+					<div class:list={['lay', l.kind === 'bal' && 'bal']} data-bal={l.kind === 'bal' ? '' : undefined} style={style}>
+						{img}
+					</div>
+				);
+			})
+		}
+	</div>
+	<figcaption>{scene.caption}</figcaption>
+</figure>
+<script>
+	import '../scripts/kid.ts';
+</script>
+<style>
+	.kid {
+		margin: 0;
+		width: 100%;
+	}
+	/* 紙色固定、三種閱讀模式都一樣：黑色的頭髮才不會在深色底上看不見 */
+	.paper {
+		position: relative;
+		width: 100%;
+		background: #f6f1e8;
+		border: 1.5px solid #3a2f28;
+		border-radius: 6px;
+		overflow: hidden;
+		box-shadow: 0 6px 18px #0004;
+	}
+	.lay {
+		position: absolute;
+		display: block;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+	.lay img {
+		display: block;
+		width: 100%;
+		height: auto;
+		pointer-events: none;
+		user-select: none;
+	}
+	.fig {
+		cursor: pointer;
+		transform-origin: 50% 100%;
+		min-width: 44px;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.fig:focus-visible {
+		outline: 3px solid #3a2f28;
+		outline-offset: 2px;
+		border-radius: 8px;
+	}
+	.fig:focus-visible::after {
+		content: '';
+		position: absolute;
+		inset: -5px;
+		border-radius: 10px;
+		border: 2px solid #f6f1e8;
+		pointer-events: none;
+	}
+	.bal {
+		transform-origin: 50% 100%;
+	}
+	.fig.go {
+		animation: kjump 0.95s ease;
+	}
+	.bal.go {
+		animation: ksway 1.5s ease-in-out;
+	}
+	figcaption {
+		margin-top: 8px;
+		font-size: 14px;
+		color: var(--heroInk);
+		text-align: center;
+	}
+	@keyframes kjump {
+		15% {
+			transform: scale(1.06, 0.92);
+		}
+		40% {
+			transform: translateY(-9%) rotate(-5deg);
+		}
+		62% {
+			transform: translateY(-3%) rotate(5deg);
+		}
+		82% {
+			transform: scale(1.03, 0.96);
+		}
+	}
+	@keyframes ksway {
+		25% {
+			transform: rotate(3.5deg);
+		}
+		60% {
+			transform: rotate(-3deg);
+		}
+		85% {
+			transform: rotate(1.5deg);
+		}
+	}
+</style>

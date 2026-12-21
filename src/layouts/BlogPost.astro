@@ -110,7 +110,7 @@ const s = series ? SERIES[series] : undefined;
 					)
 				}
 				<div class="end">
-					<Mascot mood="happy" size={120} decorative />
+					<Mascot size={120} interactive label="揮手的人，點一下會再揮一次" />
 				</div>
 			</article>
 			{
@@ -188,6 +188,9 @@ const s = series ? SERIES[series] : undefined;
 		);
 		update();
 	}
+</script>
+<script>
+	import '../scripts/kid.ts';
 </script>
 
 <style>

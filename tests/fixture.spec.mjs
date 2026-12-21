@@ -9,7 +9,7 @@ import { extname, join } from 'node:path';
 
 const DIR = 'src/content/blog/zz-fixture-no-summary';
 const OUT = '.fixture-dist';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 let server, base;
 
 test.describe.configure({ mode: 'serial' });
@@ -65,9 +65,9 @@ test('臨時文章已刪、沒有 summary 時整塊不出現', async ({ page }) 
 	await expect(page.locator('.chip')).toHaveCount(0);
 });
 
-test('Note 的小管家是 think 表情、畫得出來', async ({ page }) => {
+test('Note 的小畫家貼紙畫得出來、有替代文字', async ({ page }) => {
 	await page.goto(`${base}/blog/zz-fixture-no-summary/`);
-	const m = page.locator('aside.note svg.mascot[data-mood="think"]');
+	const m = page.locator('aside.note .mascot');
 	await expect(m).toBeVisible();
 	await expect(m).toHaveAttribute('role', 'img');
 	await expect(page.locator('aside.note')).toContainText('小管家補充');
