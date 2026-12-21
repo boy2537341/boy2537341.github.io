@@ -13,10 +13,12 @@
 // 順序（任一步不符就整個不動）
 //   0. 🔴 最前段：與取稿相同的審查規則檢查（四項生效＋用 App 權杖查 bypass 必須是 never），重用 intake.mjs 的純函式。
 //   1. 遠端分支現況 sha 必須等於 INPUT_SHA（不等＝觸發之後又被推過）。
-//   2. 來源提交直接建立在目前 origin/main 之上（origin/main 是祖先、origin/main..sha 為 1～10 個非合併提交），
+//   2. 來源提交直接建立在目前 origin/main 之上（refs/remotes/origin/main 是祖先、其..sha 為 1～10 個非合併提交），
 //      且任何一個提交都不碰 .github/**。
 //   3. 以 App 權杖把同一個 sha 推成 refs/heads/app/<分支名把 / 換成 ->（明確的 --force-with-lease）。
-//   4. 開 PR（已有同 head 的 OPEN PR 就更新說明）；再讀 reviewDecision，是 REVIEW_REQUIRED 才 gh pr merge --auto --rebase。
+//   4. 開 PR（已有同 head 的 OPEN PR 就更新說明）；再讀 reviewDecision，是 REVIEW_REQUIRED 才 gh pr merge --auto --rebase --match-head-commit <sha>。
+//      沿用同 sha 的舊 PR 時不重推也不補開 auto-merge（站長可能手動關掉它當暫停）。
+//   檔案檢查：符號連結／子模組、檔名含控制字元／換行／反引號／<>|／過長，一律整輪不動。
 // 與取稿（intake.mjs）互不干擾：取稿只認 head 是 publish/<代號> 且有 `<!-- intake slug=… -->` 標記的 PR，這裡的 head 是 app/…、標記是 app-pr。
 // 🔴 公開日誌：成功才印分支與 PR 網址（本來就公開）；失敗只印固定的規則名，不印權杖、不印錯誤全文。
 // 退出碼：0 完成；1 任一規則不符或步驟失敗；2 缺環境變數或輸入格式錯。
@@ -29,6 +31,9 @@ const SHA_RE = /^[0-9a-f]{40}$/;
 const MIN_COMMITS = 1;
 const MAX_COMMITS = 10;
 const MAX_FILES_LISTED = 100;
+const MAX_PATH_LEN = 200;
+// 🔴 一律用完整 ref：短名 origin/main 會先被解析成同名的 tag（refs/tags/origin/main），攻擊者推一個 tag 就能讓檢查對錯的基準比。
+const MAIN_REF = 'refs/remotes/origin/main';
 
 // ---------- 純函式（供測試） ----------
 
@@ -54,9 +59,31 @@ export function githubPathHits(paths) {
 	return n;
 }
 
-/** git log --name-only -z --format= 的輸出 → 去重後的路徑陣列（NUL 與換行都當分隔，寧可多切不少切） */
-export function parsePaths(text) {
-	return [...new Set(String(text).split(/[\0\n]/).filter(Boolean))];
+/**
+ * git diff-tree -r --raw -z --no-renames 的輸出 → [{src, dst, status, path}]（mode 為六位字串）。
+ * 格式：`:<src mode> <dst mode> <src sha> <dst sha> <狀態>\0<路徑>\0`（沒有改名／複製，所以每筆只有一個路徑）。看不懂的格式丟錯。
+ */
+export function parseRaw(text) {
+	const toks = String(text).split('\0');
+	const out = [];
+	for (let i = 0; i < toks.length; i++) {
+		const t = toks[i];
+		if (t === '') continue;
+		const m = t.match(/^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])$/);
+		if (!m || i + 1 >= toks.length || toks[i + 1] === '') throw new Error('raw');
+		out.push({ src: m[1], dst: m[2], status: m[3], path: toks[++i] });
+	}
+	return out;
+}
+
+/** 符號連結（120000）與子模組（160000）：新增、修改、刪除任一端是它們都算。 */
+export function specialModeHits(entries) {
+	return entries.filter((e) => ['120000', '160000'].includes(e.src) || ['120000', '160000'].includes(e.dst)).length;
+}
+
+/** 檔名會騙人或太長：控制字元（含換行）、反引號、<、>、|、長度 > 200。回傳命中筆數（不印路徑）。 */
+export function oddNameHits(paths) {
+	return paths.filter((p) => String(p).length > MAX_PATH_LEN || /[\u0000-\u001f\u007f`<>|]/.test(p)).length;
 }
 
 /** 提交數是否在 1～10（rev-list --count 的輸出）。看不懂＝不通過。 */
@@ -105,16 +132,17 @@ export function decideAppPr({ branch, sha }, prs, appSlug) {
 	return { action: 'create' };
 }
 
+/** 檔名一律放在程式碼格式裡（呼叫端已擋掉反引號、換行、控制字元、<、>、|）；只列前 100 個並寫明總數。 */
 export function buildPrBody({ branch, sha, files }) {
-	const shown = files.slice(0, MAX_FILES_LISTED).map((f) => `- ${safeTitle(String(f).replace(/[\r\n]/g, ' '))}`);
-	if (files.length > MAX_FILES_LISTED) shown.push(`- …另 ${files.length - MAX_FILES_LISTED} 個檔`);
+	const shown = files.slice(0, MAX_FILES_LISTED).map((f) => `- \`${f}\``);
+	if (files.length > MAX_FILES_LISTED) shown.push(`- …另 ${files.length - MAX_FILES_LISTED} 個檔（只列前 ${MAX_FILES_LISTED} 個）`);
 	return [
 		markerOf({ branch, sha }),
 		'',
 		`來源分支：\`${branch}\``,
 		`提交：\`${sha}\``,
 		'',
-		'檔案：',
+		`檔案（共 ${files.length} 個）：`,
 		...shown,
 		'',
 		'在手機看完差異按 Approve，按了就自動合併並上線；沒按就不會公開。',
@@ -175,7 +203,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		gh(['auth', 'setup-git', '--hostname', 'github.com']);
 
 		step = 'fetch main';
-		git(['fetch', '-q', 'origin', 'main']);
+		git(['fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
 
 		// 遠端分支現況必須等於觸發時給的 sha
 		step = '查來源分支現況';
@@ -192,17 +220,23 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 
 		step = '檢查是否建立在 main 之上';
 		try {
-			git(['merge-base', '--is-ancestor', 'origin/main', sha]);
+			git(['merge-base', '--is-ancestor', MAIN_REF, sha]);
 		} catch {
 			throw new Reject('來源提交不是建立在目前的 origin/main 之上，請先 rebase');
 		}
-		if (!commitCountOk(git(['rev-list', '--count', `origin/main..${sha}`]))) throw new Reject('提交數不在 1～10');
-		if (git(['rev-list', '--merges', `origin/main..${sha}`]).trim()) throw new Reject('含合併提交');
+		if (!commitCountOk(git(['rev-list', '--count', `${MAIN_REF}..${sha}`]))) throw new Reject('提交數不在 1～10');
+		if (git(['rev-list', '--merges', `${MAIN_REF}..${sha}`]).trim()) throw new Reject('含合併提交');
 
 		step = '檢查變更檔案';
-		const files = parsePaths(git(['log', '--no-renames', '--format=', '--name-only', '-z', `origin/main..${sha}`]));
+		// 逐個提交看（最多 10 個）：中間提交動過又改回的也算。-z 的 raw 格式不會被檔名裡的換行打亂。
+		const commits = git(['rev-list', '--reverse', `${MAIN_REF}..${sha}`]).split(/\r?\n/).filter(Boolean);
+		if (commits.length < MIN_COMMITS || commits.length > MAX_COMMITS || !commits.every((c) => SHA_RE.test(c))) throw new Reject('提交數不在 1～10');
+		const entries = commits.flatMap((c) => parseRaw(git(['diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-commit-id', c])));
+		const files = [...new Set(entries.map((e) => e.path))].sort();
 		if (!files.length) throw new Reject('沒有變更檔案');
 		if (githubPathHits(files) > 0) throw new Reject('變更含 .github/（改流程與規則的 PR 不走這條）');
+		if (specialModeHits(entries) > 0) throw new Reject('變更含符號連結或子模組');
+		if (oddNameHits(files) > 0) throw new Reject('檔名含控制字元、換行、反引號、<、>、| 或過長');
 
 		step = '讀提交標題';
 		const subject = git(['log', '-1', '--format=%s', sha]).split(/\r?\n/)[0].trim().slice(0, 200);
@@ -220,7 +254,12 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			return 0;
 		}
 
-		if (d.action !== 'keep') {
+		if (d.action === 'keep') {
+			// 沿用舊 PR：內容沒動，也不替站長補開 auto-merge（分不出「從沒開過」與「站長手動關掉」；關掉就是暫停）
+			log(`沿用 PR：${appBranch} ${d.number}（沒有重推，也不動 auto-merge）`);
+			return 0;
+		}
+		{
 			step = '推送';
 			pushWithLease(run, { cwd: siteDir, env: base, branch: appBranch, src: sha });
 		}
@@ -236,9 +275,9 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 				gh(['pr', 'edit', target, '--title', title, '--body', body]);
 			}
 		}
-		log(`${d.action === 'create' ? '已開' : d.action === 'update' ? '已更新' : '沿用'} PR：${appBranch} ${target}`);
+		log(`${d.action === 'create' ? '已開' : '已更新'} PR：${appBranch} ${target}`);
 
-		// 🔴 開 auto-merge 前再驗：必須是「等待審查」（gh 在可合併時會把 --auto 當成立刻合併）。keep（沒動過內容）時已核准也可補開。
+		// 🔴 開 auto-merge 前再驗：必須是「等待審查」（gh 在可合併時會把 --auto 當成立刻合併）。只在這一輪剛推或剛開時才走到這裡。
 		step = 'auto-merge';
 		let v = null;
 		try {
@@ -248,9 +287,9 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		}
 		if (v && v.autoMergeRequest) return 0;
 		const decision = v ? v.reviewDecision : null;
-		if (decision !== 'REVIEW_REQUIRED' && !(d.action === 'keep' && decision === 'APPROVED')) throw new Reject('PR 審查狀態不明或不在等待審查，沒有開 auto-merge');
+		if (decision !== 'REVIEW_REQUIRED') throw new Reject('PR 審查狀態不明或不在等待審查，沒有開 auto-merge');
 		try {
-			gh(['pr', 'merge', '--auto', '--rebase', target]);
+			gh(['pr', 'merge', '--auto', '--rebase', '--match-head-commit', sha, target]);
 		} catch {
 			log('警告：沒能啟用 auto-merge（repo 可能還沒開 Allow auto-merge）');
 		}

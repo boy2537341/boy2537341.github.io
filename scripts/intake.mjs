@@ -714,7 +714,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			// 同一份草稿的 PR 還開著：分支落後 main 時，用新的 origin/main 重建同內容（站長重新核准一次即可）
 			const behind = await step('檢查分支是否落後 main', () => {
 				run('git', ['fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: siteDir, env: base });
-				const c = String(run('git', ['rev-list', '--count', `refs/remotes/origin/${branch}..origin/main`], { cwd: siteDir, env: base })).trim();
+				const c = String(run('git', ['rev-list', '--count', `refs/remotes/origin/${branch}..refs/remotes/origin/main`], { cwd: siteDir, env: base })).trim();
 				if (!/^\d+$/.test(c)) throw new Error('rev-list');
 				return Number(c);
 			});
@@ -767,7 +767,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		const cleanup = () => rmSync(dest, { recursive: true, force: true });
 		try {
 			await step('準備分支', () => {
-				run('git', ['checkout', '-q', '--detach', 'origin/main'], { cwd: siteDir, env: gitEnv });
+				run('git', ['checkout', '-q', '--detach', 'refs/remotes/origin/main'], { cwd: siteDir, env: gitEnv });
 				run('git', ['clean', '-fdq', '--', destRel], { cwd: siteDir, env: gitEnv });
 				cleanup();
 				mkdirSync(dest, { recursive: true });
@@ -801,7 +801,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 			}
 
 			await step('commit', () => {
-				run('git', ['checkout', '-q', '-B', branch, 'origin/main'], { cwd: siteDir, env: gitEnv });
+				run('git', ['checkout', '-q', '-B', branch, 'refs/remotes/origin/main'], { cwd: siteDir, env: gitEnv });
 				run('git', ['add', '-A', '--', destRel], { cwd: siteDir, env: gitEnv });
 				run('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', `文章：${safeTitle(title)}`, '-m', `草稿 ${sha}`], { cwd: siteDir, env: gitEnv });
 			});
@@ -822,7 +822,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		} finally {
 			cleanup();
 			try {
-				run('git', ['checkout', '-q', '--detach', 'origin/main'], { cwd: siteDir, env: gitEnv });
+				run('git', ['checkout', '-q', '--detach', 'refs/remotes/origin/main'], { cwd: siteDir, env: gitEnv });
 			} catch {
 				// 收尾失敗不蓋掉原本的結果
 			}

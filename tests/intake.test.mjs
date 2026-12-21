@@ -579,8 +579,8 @@ test('main：同 sha 的 PR 開著但分支落後 main → 用新的 origin/main
 	const lines = behind.calls.map(cmdLine);
 	assert.ok(lines.some((l) => l.startsWith('git push --force-with-lease=refs/heads/publish/my-post:' + 'd'.repeat(40))));
 	assert.ok(lines.some((l) => l.startsWith('gh pr edit 21 ')));
-	assert.ok(lines.some((l) => /^git checkout -q -B publish\/my-post origin\/main$/.test(l)), '建立在目前的 origin/main 上');
-	assert.ok(lines.some((l) => /^git rev-list --count refs\/remotes\/origin\/publish\/my-post\.\.origin\/main$/.test(l)));
+	assert.ok(lines.some((l) => /^git checkout -q -B publish\/my-post refs\/remotes\/origin\/main$/.test(l)), '建立在目前的 origin/main 上');
+	assert.ok(lines.some((l) => /^git rev-list --count refs\/remotes\/origin\/publish\/my-post\.\.refs\/remotes\/origin\/main$/.test(l)));
 	const fresh = fakeRun({ slug: 'my-post', files: { 'index.md': FM }, prs, behind: 0 });
 	assert.equal(await main({ run: fresh.run, env: BASE_ENV, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 0);
 	assert.ok(!fresh.calls.some((c) => c.args[0] === 'push' || c.args[1] === 'edit'));
