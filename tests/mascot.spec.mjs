@@ -7,6 +7,24 @@ import { test, expect } from '@playwright/test';
 const POST = '/blog/ai-butler-architecture/';
 const FIGS = ['小房子', '橘色的人', '粉紅色的人', '綠色的人'];
 const MODES = ['paper', 'green', 'night'];
+// 立刻量、不重試：toHaveCount(0)／not.toHaveClass 會自動重試到動畫播完才過，抓不到「不該有卻有」
+const goCount = (page, sel) => page.locator(sel).evaluateAll((els) => els.filter((e) => e.classList.contains('go')).length);
+// 記下 6～10 秒的計時器（閒置扭一下用的），以及有沒有拿 IntersectionObserver 去盯揮手的按鈕
+const spy = (page) =>
+	page.addInitScript(() => {
+		window.__idle = 0;
+		window.__io = 0;
+		const st = window.setTimeout;
+		window.setTimeout = (f, d, ...a) => {
+			if (d >= 6000 && d <= 10000) window.__idle++;
+			return st(f, d, ...a);
+		};
+		const ob = IntersectionObserver.prototype.observe;
+		IntersectionObserver.prototype.observe = function (el) {
+			if (el.hasAttribute?.('data-wave')) window.__io++;
+			return ob.call(this, el);
+		};
+	});
 
 test('首頁：四顆真按鈕、有朗讀名稱、圖都載入成功且帶寬高', async ({ page }) => {
 	await page.goto('/');
@@ -65,7 +83,7 @@ test('首頁：放著不動時每 6～10 秒有一個人自己扭一下（只選
 	await page.clock.install();
 	await page.goto('/');
 	await page.clock.runFor(5000);
-	await expect(page.locator('.hero .go')).toHaveCount(0);
+	expect(await goCount(page, '.hero *')).toBe(0);
 	await page.clock.runFor(5500); // 累計 10.5 秒，必過一輪
 	const label = await page.locator('.hero button.go').first().getAttribute('aria-label');
 	expect(['橘色的人', '粉紅色的人', '綠色的人']).toContain(label);
@@ -74,14 +92,16 @@ test('首頁：放著不動時每 6～10 秒有一個人自己扭一下（只選
 test('reduced-motion：點了不播動畫、閒置計時器不起', async ({ browser }) => {
 	const ctx = await browser.newContext({ reducedMotion: 'reduce' });
 	const page = await ctx.newPage();
+	await spy(page);
 	await page.clock.install();
 	await page.goto('/');
 	const b = page.getByRole('button', { name: '綠色的人' });
 	await b.click();
-	await expect(page.locator('.hero .go')).toHaveCount(0);
+	expect(await goCount(page, '.hero *')).toBe(0);
 	expect(await b.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
 	await page.clock.runFor(30000);
-	await expect(page.locator('.hero .go')).toHaveCount(0);
+	expect(await goCount(page, '.hero *')).toBe(0);
+	expect(await page.evaluate(() => window.__idle), '不起閒置計時器').toBe(0);
 	await ctx.close();
 });
 
@@ -93,7 +113,7 @@ test('分頁不在前景時計時器停；回到前景才再起', async ({ page 
 		document.dispatchEvent(new Event('visibilitychange'));
 	});
 	await page.clock.runFor(30000);
-	await expect(page.locator('.hero .go')).toHaveCount(0);
+	expect(await goCount(page, '.hero *')).toBe(0);
 	await page.evaluate(() => {
 		Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
 		document.dispatchEvent(new Event('visibilitychange'));
@@ -132,7 +152,7 @@ test('文章結尾：捲到才揮手，自動只揮一次；點它再揮', async
 	await page.goto(POST);
 	const w = page.locator('.end button[data-wave]');
 	await page.waitForTimeout(500);
-	await expect(w).not.toHaveClass(/\bgo\b/);
+	expect(await goCount(page, '.end button'), '不該在揮').toBe(0);
 	await w.scrollIntoViewIfNeeded();
 	await expect(w).toHaveClass(/\bgo\b/);
 	await expect(w).not.toHaveClass(/\bgo\b/, { timeout: 3000 });
@@ -141,7 +161,7 @@ test('文章結尾：捲到才揮手，自動只揮一次；點它再揮', async
 	await page.waitForTimeout(300);
 	await w.scrollIntoViewIfNeeded();
 	await page.waitForTimeout(400);
-	await expect(w).not.toHaveClass(/\bgo\b/);
+	expect(await goCount(page, '.end button'), '不該在揮').toBe(0);
 	await w.click();
 	await expect(w).toHaveClass(/\bgo\b/);
 	await expect(w).toHaveAccessibleName(/揮手/);
@@ -150,13 +170,15 @@ test('文章結尾：捲到才揮手，自動只揮一次；點它再揮', async
 test('文章結尾：reduced-motion 時捲到也不揮、點了也不揮', async ({ browser }) => {
 	const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1000, height: 700 } });
 	const page = await ctx.newPage();
+	await spy(page);
 	await page.goto(POST);
 	const w = page.locator('.end button[data-wave]');
 	await w.scrollIntoViewIfNeeded();
 	await page.waitForTimeout(500);
-	await expect(w).not.toHaveClass(/\bgo\b/);
+	expect(await goCount(page, '.end button'), '不該在揮').toBe(0);
 	await w.click();
-	await expect(w).not.toHaveClass(/\bgo\b/);
+	expect(await goCount(page, '.end button'), '不該在揮').toBe(0);
+	expect(await page.evaluate(() => window.__io), '不觀察捲動').toBe(0);
 	await ctx.close();
 });
 
