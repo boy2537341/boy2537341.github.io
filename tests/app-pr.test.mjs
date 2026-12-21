@@ -61,7 +61,7 @@ test('specialModeHits（F3）：符號連結 120000、子模組 160000，新增�
 
 test('oddNameHits（F2）：控制字元、換行、反引號、<、>、|、超過 200 字都算；一般中文與空格不算', () => {
 	assert.equal(oddNameHits(['src/文章/a b.md', 'x.mdx', '@u/#1.md']), 0);
-	for (const bad of ['a\nb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a`b', 'a<b', 'a>b', 'a|b', 'a'.repeat(201)]) assert.equal(oddNameHits([bad]), 1, JSON.stringify(bad));
+	for (const bad of ['a\nb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a`b', 'a<b', 'a>b', 'a|b', 'a'.repeat(201), 'a\u0085b', 'a\u009fb', 'evil\u202Egpj.exe', 'a\u200bb', 'a\u2066b', 'a\ufeffb']) assert.equal(oddNameHits([bad]), 1, JSON.stringify(bad));
 	assert.equal(oddNameHits(['a'.repeat(200)]), 0);
 });
 

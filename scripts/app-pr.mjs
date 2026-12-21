@@ -81,9 +81,9 @@ export function specialModeHits(entries) {
 	return entries.filter((e) => ['120000', '160000'].includes(e.src) || ['120000', '160000'].includes(e.dst)).length;
 }
 
-/** 檔名會騙人或太長：控制字元（含換行）、反引號、<、>、|、長度 > 200。回傳命中筆數（不印路徑）。 */
+/** 檔名會騙人或太長：控制字元（含換行與 C1）、看不見的格式字元（零寬、文字方向反轉等，可偽裝副檔名）、反引號、<、>、|、長度 > 200。回傳命中筆數（不印路徑）。 */
 export function oddNameHits(paths) {
-	return paths.filter((p) => String(p).length > MAX_PATH_LEN || /[\u0000-\u001f\u007f`<>|]/.test(p)).length;
+	return paths.filter((p) => String(p).length > MAX_PATH_LEN || /[\u0000-\u001f\u007f-\u009f`<>|]|\p{Cf}/u.test(p)).length;
 }
 
 /** 提交數是否在 1～10（rev-list --count 的輸出）。看不懂＝不通過。 */
