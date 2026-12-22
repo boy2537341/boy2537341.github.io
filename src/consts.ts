@@ -14,4 +14,5 @@ export const PAGE_DESC = {
 	about: '駱忠宇是誰，這個網站在記什麼。',
 	series: 'iThome 鐵人賽 30 天連載：在家裡 NAS 上架 AI 代理人的過程。',
 	works: '和 Claude 一起做、發布在 Claude 上的互動頁面。',
+	rights: '文章歡迎引用並註明出處；角色與畫作保留所有權利，不得商用、不得用於訓練生成模型。',
 } as const;

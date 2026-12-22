@@ -1,0 +1,30 @@
+---
+// 權利聲明：文章怎麼引用、角色與畫作保留哪些權利。頁尾每一頁都連到這裡。
+import { AUTHOR, LINKEDIN_URL, PAGE_DESC } from '../consts';
+import { CHARACTERS_PATH, CREDIT } from '../data/mascots';
+import Page from '../layouts/Page.astro';
+---
+
+<Page title={`權利聲明｜${AUTHOR}`} description={PAGE_DESC.rights}>
+	<h1>權利聲明</h1>
+	<p>這個網站的內容歡迎閱讀與分享。下面說明哪些可以直接用、哪些請先問我。</p>
+
+	<h2>文章</h2>
+	<p>歡迎引用或轉述，請註明作者「{AUTHOR}」並附上原文連結。想整篇轉載，請先跟我說一聲。</p>
+
+	<h2>角色與畫作</h2>
+	<p>{CREDIT}（<a href={CHARACTERS_PATH}>認識他們</a>）</p>
+	<p>這些角色與圖畫保留所有權利。請不要拿去商用、做成商品，也請不要當成訓練生成模型的素材。</p>
+
+	<h2>聯絡</h2>
+	<p>有授權或合作的想法，可以從 <a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a> 找我。</p>
+
+	<p class="since">2026 年 12 月 22 日起適用。</p>
+</Page>
+
+<style>
+	.since {
+		color: var(--soft);
+		font-size: 0.9rem;
+	}
+</style>
