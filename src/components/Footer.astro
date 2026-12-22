@@ -17,6 +17,7 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day $
 		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
 		<a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude</a>
 		<a href="/rss.xml">RSS</a>
+		<a href="/rights/">權利聲明</a>
 	</div>
 	<p class="credit">{CREDIT.split(CREDIT_LINK)[0]}<a href={CHARACTERS_PATH}>{CREDIT_LINK}</a>{CREDIT.split(CREDIT_LINK)[1]}</p>
 	<script type="application/json" id="lucky-pool" set:html={JSON.stringify(pool)}></script>

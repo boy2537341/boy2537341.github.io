@@ -24,6 +24,7 @@ export async function GET(context) {
 		`- [關於我](${abs('/about/')}): ${PAGE_DESC.about}`,
 		`- [連載](${abs('/series/')}): ${PAGE_DESC.series}`,
 		`- [成品](${abs('/works/')}): ${PAGE_DESC.works}`,
+		`- [權利聲明](${abs('/rights/')}): ${PAGE_DESC.rights}`,
 		`- [全部文章](${abs('/blog/')})`,
 		'',
 		'## 訂閱與索引',
