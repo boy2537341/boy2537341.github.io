@@ -41,7 +41,7 @@ test('站在線上的角色都有夜間圖；origin 分得出原作與仿作（�
 test('id 不重複、家族在已知清單內、每個角色都有 label', () => {
 	const ids = MASCOTS.map((m) => m.id);
 	assert.equal(new Set(ids).size, ids.length, 'id 重複');
-	assert.deepEqual([...FAMILIES].sort(), ['bunny', 'crayon', 'glitter', 'whiteboard']);
+	assert.deepEqual([...FAMILIES].sort(), ['bunny', 'crayon', 'glitter', 'recent', 'whiteboard']);
 	for (const m of MASCOTS) {
 		assert.match(m.id, /^[A-Za-z][\w-]*$/, m.id);
 		assert.ok(FAMILIES.includes(m.family), `${m.id} 的家族 ${m.family}`);
@@ -101,15 +101,15 @@ test('整張畫場景資料仍在（獨立頁面之後用）：位置在畫內�
 	assert.ok(layers.some((l) => l.person), '至少有一個人');
 });
 
-test('角色頁分區：五區順序固定、角色都存在且只出現一次、家族與分區相符、都有圖說與夜間圖、都是原作', () => {
+test('角色頁分區：六區順序固定、角色都存在且只出現一次、家族與分區相符、都有圖說與夜間圖、都是原作', () => {
 	assert.equal(GALLERY_INTRO, '這些角色都是家裡的小朋友畫的。點一下，他們會動。');
-	assert.deepEqual(GALLERY.map((s) => s.title), ['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '她的一張畫']);
-	assert.deepEqual(GALLERY.map((s) => s.ids?.length ?? 'scene'), [4, 6, 4, 3, 'scene']);
+	assert.deepEqual(GALLERY.map((s) => s.title), ['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '她的一張畫']);
+	assert.deepEqual(GALLERY.map((s) => s.ids?.length ?? 'scene'), [4, 6, 4, 3, 3, 'scene']);
 	assert.equal(GALLERY.filter((s) => s.scene).length, 1);
 	assert.equal(GALLERY.at(-1).scene, true);
 	const all = GALLERY.flatMap((s) => s.ids ?? []);
 	assert.equal(new Set(all).size, all.length, '同一個角色放了兩次');
-	const fam = { crayon: 'crayon', glitter: 'glitter', whiteboard: 'whiteboard', bunny: 'bunny' };
+	const fam = { crayon: 'crayon', glitter: 'glitter', whiteboard: 'whiteboard', bunny: 'bunny', recent: 'recent' };
 	for (const s of GALLERY.filter((s) => s.ids)) {
 		assert.ok(s.blurb.length > 0);
 		for (const id of s.ids) {

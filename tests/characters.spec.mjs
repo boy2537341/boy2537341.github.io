@@ -20,7 +20,7 @@ test('頁面存在：標題、開頭一句、五個分區（小標與一句話�
 	await expect(page.locator('h1')).toHaveText('小畫家的角色');
 	await expect(page.locator('.lead')).toHaveText(GALLERY_INTRO);
 	expect(GALLERY_INTRO).toBe('這些角色都是家裡的小朋友畫的。點一下，他們會動。');
-	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '她的一張畫']);
+	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '她的一張畫']);
 	expect(await page.locator('.grp .blurb').allTextContents()).toEqual(GALLERY.map((s) => s.blurb));
 });
 
