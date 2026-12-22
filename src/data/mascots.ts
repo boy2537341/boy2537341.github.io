@@ -2,7 +2,7 @@
 // 圖是家裡的小朋友畫的，只做「取下來、擺好」，不改筆跡。
 // 欄位：
 //   id        唯一識別；<Mascot character="id"> 用它挑角色
-//   family    家族（crayon 蠟筆家、glitter 亮粉家、whiteboard 白板上的朋友、bunny 素描本上的兔子）
+//   family    家族（crayon 蠟筆家、glitter 亮粉家、whiteboard 白板上的朋友、bunny 素描本上的兔子、recent 新來的朋友：彩色筆與手寫板）
 //   src/w/h   圖檔路徑與圖檔本身的像素寬高（要與實際檔案相符，tests/mascot-data.test.mjs 會核對）
 //   night     夜間版圖檔（只把近黑筆跡換成暖淺色；沒有就不放 night 欄＝夜間也用原圖）
 //   origin    kid＝家裡小朋友的原作；imitation＝照她的畫法另外畫的（不是原作）
@@ -12,7 +12,7 @@
 //   kind      在首頁那張畫裡的行為（只有有 scenePos 的角色用得到）：fig 可點、點了跳一下（預設）；still 不互動；bal 氣球，有人被點時晃
 //   person    kind=fig 且是人：放著不動時的隨機扭一下只會選到 person
 //   scenePos  在首頁那張畫裡的位置（百分比，相對整張畫）；沒有就不在首頁那張畫裡。陣列順序＝由下往上疊的順序
-export type Family = 'crayon' | 'glitter' | 'whiteboard' | 'bunny';
+export type Family = 'crayon' | 'glitter' | 'whiteboard' | 'bunny' | 'recent';
 export type Origin = 'kid' | 'imitation';
 export type Anim = 'go' | 'nod' | 'hi' | 'duck';
 export type LayerKind = 'still' | 'fig' | 'bal';
@@ -39,7 +39,7 @@ export interface Mascot {
 	scenePos?: ScenePos;
 }
 
-export const FAMILIES: readonly Family[] = ['crayon', 'glitter', 'whiteboard', 'bunny'];
+export const FAMILIES: readonly Family[] = ['crayon', 'glitter', 'whiteboard', 'bunny', 'recent'];
 export const ORIGINS: readonly Origin[] = ['kid', 'imitation'];
 /** 沒指定角色時用的預設角色（揮手的人） */
 export const DEFAULT_CHARACTER = 'wave';
@@ -76,6 +76,10 @@ export const MASCOTS: Mascot[] = [
 	{ id: 'r1', family: 'bunny', origin: 'kid', src: '/mascot/r1.webp', night: '/mascot/night/r1.webp', w: 272, h: 551, label: '粉紅耳朵的兔子', caption: '粉紅耳朵的兔子', anim: 'nod' },
 	{ id: 'r2', family: 'bunny', origin: 'kid', src: '/mascot/r2.webp', night: '/mascot/night/r2.webp', w: 517, h: 467, label: '長手兔子', caption: '長手兔子', anim: 'nod' },
 	{ id: 'r3', family: 'bunny', origin: 'kid', src: '/mascot/r3.webp', night: '/mascot/night/r3.webp', w: 317, h: 620, label: '彩虹兔子', caption: '彩虹兔子', anim: 'nod' },
+	// 新來的朋友：彩色筆畫在紙上的兩位、手寫板上的一位
+	{ id: 'k1', family: 'recent', origin: 'kid', src: '/mascot/k1.webp', night: '/mascot/night/k1.webp', w: 575, h: 620, label: '頭髮一根根豎起來的綠色大臉', caption: '刺蝟頭' },
+	{ id: 'k3', family: 'recent', origin: 'kid', src: '/mascot/k3.webp', night: '/mascot/night/k3.webp', w: 277, h: 680, label: '肚子裡還有一張臉的人', caption: '肚子裡有一張臉' },
+	{ id: 'k4', family: 'recent', origin: 'kid', src: '/mascot/k4.webp', night: '/mascot/night/k4.webp', w: 388, h: 464, label: '黑頭髮、戴黃綠色眼鏡、穿藍裙子的人', caption: '戴眼鏡的人' },
 	// 照她的畫法另外畫的（不是原作）
 	{ id: 'p1', family: 'glitter', origin: 'imitation', src: '/mascot/p1.webp', night: '/mascot/night/p1.webp', w: 486, h: 400, label: '珍珠', anim: 'hi' },
 	{ id: 'p2', family: 'glitter', origin: 'imitation', src: '/mascot/p2.webp', night: '/mascot/night/p2.webp', w: 471, h: 400, label: '嚇一跳的珍珠' },
@@ -129,6 +133,7 @@ export const GALLERY: GallerySection[] = [
 	{ id: 'glitter', title: '亮粉家族', blurb: '用亮粉筆畫的，一筆一個顏色。', ids: ['wave', 'm1', 'm2', 'm3', 'm4', 'm5'] },
 	{ id: 'whiteboard', title: '白板上的朋友', blurb: '在白板上畫的。', ids: ['w1', 'w2', 'w3', 'w5'] },
 	{ id: 'bunny', title: '兔子們', blurb: '素描本上的三隻兔子。', ids: ['r1', 'r2', 'r3'] },
+	{ id: 'recent', title: '新來的朋友', blurb: '最近畫的：兩位用彩色筆，一位畫在手寫板上。', ids: ['k1', 'k3', 'k4'] },
 	{ id: 'scene', title: '她的一張畫', blurb: '整張畫原樣放在這裡：雲、草、房子、氣球和人。', scene: true },
 ];
 /** 頁尾小字：不是她畫的那兩位，旁邊放小圖（明顯比上面的原作小） */
