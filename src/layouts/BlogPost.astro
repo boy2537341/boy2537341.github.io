@@ -3,6 +3,7 @@ import { Image } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 import BaseHead from '../components/BaseHead.astro';
 import ConclusionMark from '../components/ConclusionMark.astro';
+import { conclusionOf } from '../lib/conclusion';
 import Footer from '../components/Footer.astro';
 import FormattedDate from '../components/FormattedDate.astro';
 import Header from '../components/Header.astro';
@@ -64,7 +65,7 @@ const s = series ? SERIES[series] : undefined;
 						<span class="tags">{tags.join('・')}</span>
 					</p>
 					<h1>{title}</h1>
-					<ConclusionMark value={conclusion} />
+					<ConclusionMark value={conclusionOf({ series, conclusion })} />
 					{
 						summary && (
 							<section class="tldr" aria-labelledby="tldr-h">

@@ -1,5 +1,6 @@
 ---
 import ConclusionMark from '../components/ConclusionMark.astro';
+import { conclusionOf } from '../lib/conclusion';
 import FormattedDate from '../components/FormattedDate.astro';
 import MascotLine from '../components/MascotLine.astro';
 import MascotPeek from '../components/MascotPeek.astro';
@@ -51,7 +52,7 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 										<SeriesIcon icon={s?.icon ?? 'book'} size={64} />
 									</span>
 									<span class="bd">
-										<ConclusionMark value={post.data.conclusion} size="small" />
+										<ConclusionMark value={conclusionOf(post.data)} size="small" />
 										<small>
 											<FormattedDate date={post.data.pubDate} />
 											{s && ` · ${s.name}`}
