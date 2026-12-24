@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main, defaultMeta, META_TIMEOUT_MS, META_RETRY_DELAY_MS, HOST_KEY_RE } from '../scripts/intake.mjs';
+import { checkReviewRules, normalizePulls, pullRequestRulesetIds, checkRulesetNoBypass, slugDenied, compactForms, SLUG_COMPACT_MIN, _setMdastParserForTest, urlProblem, ownPrs, pushWithLease, safeTitle, imageMagicOk, defaultRun, parseReviewRefs, parsePassedRefs, CANARY_TERM, markerOf, parseMarker, decide, checkFiles, checkMarkdown, setDraftFalse, slugTag, stripImage, main, defaultMeta, META_TIMEOUT_MS, META_RETRY_DELAY_MS, HOST_KEY_RE } from '../scripts/intake.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp');
@@ -192,7 +192,7 @@ const GOOD_RULES = [
 	{ type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, require_last_push_approval: true, required_reviewers: [] } },
 ];
 const withRule = (patch) => [{ type: 'pull_request', ruleset_id: 1, parameters: { ...GOOD_RULES[1].parameters, ...patch } }];
-function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null, remoteCommitter = BOT_COMMITTER_OUT }) {
+function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', prs = null, remoteBranch = '', behind = 0, ghost = false, onCall = null, failOn = null, rules = GOOD_RULES, rulesRaw = null, bypass = 'never', rulesetRaw = null, decision = 'REVIEW_REQUIRED', autoMerge = null, remoteCommitter = BOT_COMMITTER_OUT, passed = () => SHA }) {
 	const calls = [];
 	const filesOf = (p) => (typeof files === 'function' ? files(p.replace(/^posts\//, '').replace(/\/$/, '')) : files);
 	const run = (cmd, args, opts = {}) => {
@@ -211,7 +211,7 @@ function fakeRun({ slug, slugs = null, dirNames = [], files, forEachRef = '', pr
 		if (cmd === 'git' && args[0] === 'ls-remote' && args[1] === 'origin') { const rb = typeof remoteBranch === 'function' ? remoteBranch(args[2]) : remoteBranch; return rb ? `${rb}\t${args[2]}\n` : ''; }
 		if (cmd === 'git' && args[0] === 'show' && args[1] === '-s') return typeof remoteCommitter === 'function' ? remoteCommitter(args[args.length - 1]) : remoteCommitter;
 		if (cmd === 'git' && args[0] === 'rev-list') return typeof behind === 'string' ? behind : `${behind}\n`;
-		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n`).join('');
+		if (cmd === 'git' && args[0] === 'ls-remote') return (slugs ?? [slug]).map((x) => `${SHA}\trefs/heads/review/${x}\n` + (passed(x) ? `${passed(x)}\trefs/heads/passed/${x}\n` : '')).join('');
 		if (cmd === 'git' && args[0] === 'for-each-ref') return forEachRef;
 		if (cmd === 'git' && args[0] === 'ls-tree') return Object.keys(filesOf(args[args.length - 1])).map((n) => `100644 blob ${'c'.repeat(40)}\t${args[args.length - 1]}${n}\0`).join('');
 		if (cmd === 'git' && args[0] === 'checkout' && args.includes('FETCH_HEAD')) {
@@ -248,7 +248,7 @@ test('main create 路徑：force-with-lease、auto-merge、引數裡沒有權杖
 	assert.ok(lines.some((l) => l === 'gh pr merge --auto --rebase https://github.com/boy2537341/boy2537341.github.io/pull/7'));
 	assert.ok(lines.some((l) => l.startsWith('gh pr create --base main --head publish/my-post')));
 	assert.ok(lines.some((l) => l.startsWith('gh auth setup-git')));
-	assert.ok(lines.some((l) => /^git ls-remote git@github\.com:boy2537341\/blog-drafts\.git refs\/heads\/review\/\*$/.test(l)));
+	assert.ok(lines.some((l) => /^git ls-remote git@github\.com:boy2537341\/blog-drafts\.git refs\/heads\/review\/\* refs\/heads\/passed\/\*$/.test(l)));
 	const commit = calls.find((c) => c.cmd === 'git' && c.args.includes('commit'));
 	assert.equal(commit.env.GIT_AUTHOR_NAME, 'fake-app[bot]');
 	assert.equal(commit.env.GIT_COMMITTER_EMAIL, '12345+fake-app[bot]@users.noreply.github.com');
@@ -1716,4 +1716,73 @@ test('F（真 git）：遠端最新提交是 bot → 推得過；是別人 → �
 	assert.throws(() => pushWithLease(racy, { cwd: site, env, branch: 'publish/x', ownCommitter: own }));
 	assert.notEqual(remoteTip(root), g(site, 'rev-parse', 'HEAD').trim());
 	assert.notEqual(remoteTip(root), before, '人手動推進的提交還在');
+});
+
+// ---------- 送審閘門與內建測試禁字 ----------
+
+const touchesPr = (c) => /^gh api .*\/pulls|^gh pr |^git push|^git fetch -q --depth 1|^git checkout -q FETCH_HEAD/.test(cmdLine(c));
+async function gateRun(opts) {
+	const f = fakeRun({ slug: 'my-post', files: { 'index.md': FM + '內文\n' }, ...opts });
+	const out = [];
+	const code = await main({ run: f.run, env: BASE_ENV, log: (m) => out.push(m), fetchMeta: META, siteDir: newSite(), pkgDir: ROOT });
+	return { code, out, calls: f.calls };
+}
+const SKIP_LINE = `略過 ${slugTag('my-post', BASE_ENV.BLOG_DENYLIST)}：目前版本沒有送審通過紀錄（沒跑、進行中、失敗或取消）`;
+
+test('parsePassedRefs：只收 refs/heads/passed/<slug>＋完整 sha', () => {
+	const text = [`${SHA}\trefs/heads/passed/ok-slug`, `${SHA}\trefs/heads/review/not-passed`, `short\trefs/heads/passed/bad-sha`, `${SHA}\trefs/heads/passed/Bad_Slug`, `${SHA}\trefs/heads/passed/a/b`, `${SHA}\trefs/tags/passed/tagged`].join('\n');
+	assert.deepEqual([...parsePassedRefs(text)], [['ok-slug', SHA]]);
+});
+
+test('送審閘門：目前版本有通過紀錄＝照常開 PR', async () => {
+	const { code, out, calls } = await gateRun({});
+	assert.equal(code, 0, out.join('\n'));
+	assert.ok(calls.some((c) => cmdLine(c).startsWith('gh pr create')));
+});
+
+test('送審閘門：沒有通過紀錄（沒跑／進行中／失敗／取消時草稿 repo 都不會有 passed 分支）＝不取稿、不查不開 PR，印一行、不含代號', async () => {
+	const { code, out, calls } = await gateRun({ passed: () => null });
+	assert.equal(code, 0);
+	assert.ok(!calls.some(touchesPr), calls.map(cmdLine).join('\n'));
+	assert.deepEqual(out.filter((m) => m.startsWith('略過')), [SKIP_LINE]);
+	assert.ok(!out.join('\n').includes('my-post'));
+});
+
+test('送審閘門：舊版通過、新版沒過＝開著的 PR 不更新、不重建、不補開 auto-merge', async () => {
+	const open = botPr({ number: 9, state: 'OPEN', body: markerOf({ slug: 'my-post', sha: SHA2 }) }, 'my-post');
+	const { code, out, calls } = await gateRun({ passed: () => SHA2, prs: [open], behind: 3 });
+	assert.equal(code, 0);
+	assert.ok(!calls.some(touchesPr), calls.map(cmdLine).join('\n'));
+	assert.ok(out.includes(SKIP_LINE));
+});
+
+test('送審閘門：別篇的通過紀錄不能借用；只放行對得上的那一篇', async () => {
+	const { out, calls } = await gateRun({ slugs: ['aa-no', 'bb-yes'], passed: (s) => (s === 'bb-yes' ? SHA : null) });
+	assert.equal(calls.filter((c) => cmdLine(c).startsWith('gh pr create')).length, 1);
+	assert.ok(out.some((m) => m.startsWith('已開 PR：bb-yes')));
+});
+
+test('送審閘門：讀不到草稿 repo 的分支（權限不足、網路錯）＝exit 1、不取稿不開 PR', async () => {
+	const { code, out, calls } = await gateRun({ failOn: /^git ls-remote git@/ });
+	assert.equal(code, 1);
+	assert.ok(!calls.some(touchesPr));
+	assert.ok(out.includes('步驟失敗：列出草稿 repo 的 review 分支'));
+});
+
+test('內建測試禁字：就算有通過紀錄、祕密清單裡沒有它，內文（含切開與編碼）命中就拒收、不推送不開 PR', async () => {
+	assert.equal(CANARY_TERM, '送審測試禁字CANARY');
+	for (const body of [CANARY_TERM, '送審測試\n禁字 canary', '&#x9001;審測試禁字CANARY']) {
+		const { code, out, calls } = await gateRun({ files: { 'index.md': FM + body + '\n' } });
+		assert.equal(code, 1, body);
+		assert.match(out.join('\n'), /拒收 [0-9a-f]{8}：禁字 /);
+		assert.ok(!calls.some((c) => / push |^gh pr (create|edit|merge)/.test(cmdLine(c))));
+		assert.ok(!out.join('\n').includes('CANARY'));
+	}
+});
+
+test('內建測試禁字：掃描子行程也拿得到；祕密清單是空的仍照樣停（退出碼 2）', async () => {
+	const { calls } = await gateRun({});
+	assert.equal(calls.find((c) => /check-sensitive/.test(cmdLine(c))).env.BLOG_DENYLIST, `zzbannedword\n${CANARY_TERM}`);
+	const f = fakeRun({ slug: 'my-post', files: { 'index.md': FM } });
+	assert.equal(await main({ run: f.run, env: { ...BASE_ENV, BLOG_DENYLIST: '# 空' }, log: () => {}, fetchMeta: META, siteDir: newSite(), pkgDir: ROOT }), 2);
 });
