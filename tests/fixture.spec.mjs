@@ -17,7 +17,7 @@ const OUT = '.fixture-dist';
 const BLOG = 'src/content/blog';
 const SITE = 'https://chungyuluo.com';
 // 無意義的測試字；自己建、自己刪（entries 是 src/content/blog 底下的檔名或目錄名）
-const AS_ENTRIES = ['zz-as-both.md', 'zz-as-draft', 'zz-as-plain', 'zz-as-spacetime.md', 'zz-as-notz.md', 'zz-as-slugged.md', 'ZZ-As-Upper.md', 'zz-as-nest'];
+const AS_ENTRIES = ['zz-as-both.md', 'zz-as-draft', 'zz-as-plain', 'zz-as-spacetime.md', 'zz-as-notz.md', 'zz-as-slugged.md', 'ZZ-As-Upper.md', 'zz-as-nest', 'zz-as-life.md', 'zz-as-eval.md'];
 const q = (v) => JSON.stringify(v); // JSON 字串也是合法的 YAML 雙引號字串
 const post = (fm) => `---\n${Object.entries({ description: q('測試用說明'), tags: "['測試']", draft: 'false', ...fm }).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\n\n測試內文。\n`;
 const TRICKY_TITLE = 'ZZ [括號] 測試 <b> "引" & 符號';
@@ -35,6 +35,8 @@ function writeAsPosts() {
 	w('zz-as-notz.md', post({ title: q('ZZ 無時區時間'), pubDate: '2026-12-10T23:30:00' }));
 	w('zz-as-slugged.md', post({ title: q('ZZ slug 覆寫'), pubDate: '2026-12-04', slug: 'zz-as-custom' }));
 	w('ZZ-As-Upper.md', post({ title: q('ZZ 檔名大寫'), pubDate: '2026-12-05' }));
+	w('zz-as-life.md', post({ title: q('ZZ 生活類'), pubDate: '2026-12-27', series: 'life', conclusion: 'adopt' }));
+	w('zz-as-eval.md', post({ title: q('ZZ 評估類'), pubDate: '2026-12-26', conclusion: 'adopt' }));
 	w('zz-as-nest/sub/index.md', post({ title: q('ZZ 巢狀目錄'), pubDate: '2026-12-06' }));
 }
 function removeAsPosts() {
@@ -116,6 +118,18 @@ test('臨時文章已刪、沒有 summary 時整塊不出現', async ({ page }) 
 	await expect(page.locator('.tldr')).toHaveCount(0);
 	await expect(page.getByText('三句話看懂')).toHaveCount(0);
 	await expect(page.locator('.chip')).toHaveCount(0);
+});
+
+test('結論那一行：生活類填了也不顯示（文章頁、文章列表、首頁），其他類照舊', async ({ page }) => {
+	for (const [id, n] of [['zz-as-life', 0], ['zz-as-eval', 1]]) {
+		await page.goto(`${base}/blog/${id}/`);
+		await expect(page.locator('.conclusion'), `${id} 文章頁`).toHaveCount(n);
+		await page.goto(`${base}/blog/`);
+		await expect(page.locator('ul.posts li').filter({ has: page.locator(`a[href="/blog/${id}/"]`) }).locator('.conclusion'), `${id} 文章列表`).toHaveCount(n);
+		await page.goto(`${base}/`);
+		await expect(page.locator(`a.post[href="/blog/${id}/"]`), `${id} 在首頁`).toHaveCount(1);
+		await expect(page.locator(`a.post[href="/blog/${id}/"] .conclusion`), `${id} 首頁`).toHaveCount(n);
+	}
 });
 
 test('Note 的小畫家貼紙畫得出來、有替代文字', async ({ page }) => {

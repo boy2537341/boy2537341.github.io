@@ -1,5 +1,6 @@
 ---
 import ConclusionMark from '../../components/ConclusionMark.astro';
+import { conclusionOf } from '../../lib/conclusion';
 import FormattedDate from '../../components/FormattedDate.astro';
 import Page from '../../layouts/Page.astro';
 import { getPublishedPosts } from '../../lib/posts';
@@ -16,7 +17,7 @@ const posts = await getPublishedPosts();
 			<ul class="posts">
 				{posts.map((post) => (
 					<li>
-						<ConclusionMark value={post.data.conclusion} size="small" />
+						<ConclusionMark value={conclusionOf(post.data)} size="small" />
 						<a class="title" href={`/blog/${post.id}/`}>
 							{post.data.title}
 						</a>
