@@ -1,6 +1,7 @@
 name: 取稿送審
 
 # 從私有草稿 repo 的 review/<代號> 分支取稿，重掃後開 PR（站長是 CODEOWNERS，核准後 auto-merge，main 的 push 觸發 deploy.yml）。
+# 只取通過草稿 repo 送審的版本（passed/<代號> 分支指著 review/<代號> 的 HEAD）。
 # 程式碼一律取自 main（可信）；草稿只當資料讀，不執行。細節見 scripts/intake.mjs 檔頭。
 # 🔴 run 區塊不准出現 ${{ }}：所有值都經 env 傳入；祕密只放在需要它的那一步。
 on:

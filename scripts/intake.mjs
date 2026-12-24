@@ -13,6 +13,10 @@
 //   0. 🔴 每輪最前段：讀 rules/branches/main，要求 branch ruleset 的 pull_request 規則四項都生效（核准數≥1、Code Owners、
 //      推新內容撤銷核准、最新推送需他人核准）；任一項不符或讀不到就整輪不動（exit 1，日誌固定一行、不含 slug）。
 //   每一篇 review/<代號>（每輪最多開／更新 3 條 PR，其餘留下一輪）：
+//   0b. 🔴 送審閘門：只取「passed/<代號> 分支指著的正好是 review/<代號> 目前 HEAD」的稿。passed/<代號> 由草稿 repo 的
+//       送審流程維護（開始時撤掉、整個通過才寫上），所以沒跑、進行中、失敗、取消、舊版通過但新版沒過，一律不取、不開也不更新 PR。
+//       列分支失敗（讀不到）＝整輪不動、exit 1。passed/* 是一般分支，有草稿 repo 寫入權的人手動推得出來：
+//       這是防「沒過送審的稿被自動公開」的閘門，不是防有心人的安全邊界。下面第 4 步另固定附加內建測試禁字。
 //   1. 代號先過禁字掃描（在任何會帶出代號的動作之前）。比對既有 PR：只認本 App 的 bot 在本 repo 開的 PR；
 //      同一份草稿 sha 已有 PR（OPEN、MERGED、CLOSED 都算）就略過——站長關掉＝退回，草稿有新 commit 才重新送審；
 //      OPEN 的同 sha PR 若分支落後 origin/main，用新的 origin/main 重建並推；有 OPEN 但 sha 不同就強推更新；否則新開。
@@ -61,6 +65,16 @@ export function parseReviewRefs(text) {
 		const [, sha, slug] = m;
 		if (!SHA_RE.test(sha) || slug.length > 80 || !SLUG_RE.test(slug)) continue;
 		out.push({ slug, sha });
+	}
+	return out;
+}
+
+/** 同一份 ls-remote 輸出裡的 refs/heads/passed/<slug> → Map(slug → 送審通過的那個 sha)。格式不合的丟掉（＝沒通過）。 */
+export function parsePassedRefs(text) {
+	const out = new Map();
+	for (const line of String(text).split(/\r?\n/)) {
+		const m = line.match(/^([^\s]+)\s+refs\/heads\/passed\/(.+)$/);
+		if (m && SHA_RE.test(m[1]) && SLUG_RE.test(m[2])) out.set(m[2], m[1]);
 	}
 	return out;
 }
@@ -533,6 +547,8 @@ export async function defaultMeta({ token } = {}, fetchImpl = fetch, { url = MET
 	return res.json();
 }
 
+// 內建測試禁字：跟草稿 repo review.yml 固定附加的是同一個詞，讓「擋下」路徑不靠真清單也能驗。真清單只放祕密，不寫進這個公開 repo。
+export const CANARY_TERM = '送審測試禁字CANARY';
 const RULES_NOT_READY = '審查規則未就緒（需要 branch ruleset：核准數、Code Owners、推新內容撤銷核准、最新推送需他人核准）：整輪不取稿';
 const MAX_PRS_PER_RUN = 3; // 每輪最多開／更新幾條 PR（PR 是公開物，要限量）
 const MAX_REFS_PER_RUN = 50; // 每輪最多處理幾條 review 分支（防逾時）。拒收不佔 PR 名額、不另設上限：拒收不推送、成本低
@@ -553,6 +569,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		log('禁字清單沒有有效條目');
 		return 2;
 	}
+	terms.push(...parseTerms(CANARY_TERM)); // 在上面的空清單檢查之後才附加：祕密沒貼不能因為有測試詞就算有清單
 
 	const botName = `${env.APP_SLUG}[bot]`;
 	// 子行程環境：不帶私鑰；禁字清單只給掃描那一步
@@ -586,7 +603,7 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		GIT_SSH_COMMAND: `ssh -i ${keyFile} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${knownHosts}`,
 	};
 	const gitEnv = { ...base, GIT_AUTHOR_NAME: botName, GIT_AUTHOR_EMAIL: botMail, GIT_COMMITTER_NAME: botName, GIT_COMMITTER_EMAIL: botMail };
-	const scanEnv = { ...base, BLOG_DENYLIST: env.BLOG_DENYLIST };
+	const scanEnv = { ...base, BLOG_DENYLIST: `${env.BLOG_DENYLIST}\n${CANARY_TERM}` };
 	let failed = 0;
 	let prActions = 0; // 本輪已開／更新的 PR 數（推送成功後立刻算，後面補開 auto-merge 失敗也照算）
 
@@ -640,13 +657,23 @@ export async function main({ run = defaultRun, env = process.env, log = (m) => c
 		}
 
 		let refs;
+		let passed;
 		try {
-			refs = parseReviewRefs(run('git', ['ls-remote', DRAFTS_REMOTE, 'refs/heads/review/*'], { cwd: work, env: sshEnv }));
+			// 一次列兩種分支：同一個時間點的快照
+			const listing = run('git', ['ls-remote', DRAFTS_REMOTE, 'refs/heads/review/*', 'refs/heads/passed/*'], { cwd: work, env: sshEnv });
+			refs = parseReviewRefs(listing);
+			passed = parsePassedRefs(listing);
 		} catch {
 			log('步驟失敗：列出草稿 repo 的 review 分支');
 			return 1;
 		}
 		log(`review 分支 ${refs.length} 條`);
+		// 🔴 送審閘門（檔頭 0b）：放在任何取稿、查 PR、推送之前；沒通過的不佔每輪名額
+		refs = refs.filter(({ slug, sha }) => {
+			if (passed.get(slug) === sha) return true;
+			log(`略過 ${slugTag(slug, env.BLOG_DENYLIST)}：目前版本沒有送審通過紀錄（沒跑、進行中、失敗或取消）`);
+			return false;
+		});
 
 		// 每輪上限：開／更新 PR 最多 MAX_PRS_PER_RUN 條；整輪處理的分支最多 MAX_REFS_PER_RUN 條（超過時最新 commit 的優先）。
 		// 拒收與略過都不佔 PR 名額，所以前面排的壞稿餓不死後面的好稿。其餘留到下一輪（日誌只寫條數，不印名稱）。
