@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { HOME_GALLERY } from '../src/data/mascots.ts';
 
 const DIR = new URL('../public/mascot/', import.meta.url);
 const list = (d) => readdirSync(d).filter((f) => f.endsWith('.webp')).map((f) => fileURLToPath(new URL(f, d)));
@@ -36,4 +37,18 @@ test('每張白天圖都有同名的夜間圖（整張畫的雲草房子氣球�
 	const day = readdirSync(DIR).filter((f) => f.endsWith('.webp') && !scene.includes(f.replace('.webp', ''))).sort();
 	const night = readdirSync(new URL('night/', DIR)).filter((f) => f.endsWith('.webp')).sort();
 	assert.deepEqual(night, day);
+});
+
+test('首頁收合區的新畫（public/art）：與資料一一對應、寬高相符、沒有 EXIF／XMP／ICC、每張 ≤100KB', async () => {
+	const dir = new URL('../public/art/', import.meta.url);
+	const names = readdirSync(dir).sort();
+	assert.deepEqual(HOME_GALLERY.more.map((w) => w.src.replace('/art/', '')).sort(), names);
+	for (const w of HOME_GALLERY.more) {
+		const f = fileURLToPath(new URL('..' + w.src, dir));
+		const m = await sharp(f).metadata();
+		assert.deepEqual([m.width, m.height], [w.w, w.h], w.src + ' 寬高');
+		for (const k of ['exif', 'xmp', 'icc', 'iptc']) assert.equal(m[k], undefined, w.src + ' 有 ' + k);
+		assert.ok(statSync(f).size <= 100 * 1024, w.src + ' 太大');
+		assert.ok(w.name.trim() && w.medium.trim(), w.src + ' 名稱與媒材');
+	}
 });
