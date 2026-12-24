@@ -1738,6 +1738,7 @@ test('送審閘門：目前版本有通過紀錄＝照常開 PR', async () => {
 	const { code, out, calls } = await gateRun({});
 	assert.equal(code, 0, out.join('\n'));
 	assert.ok(calls.some((c) => cmdLine(c).startsWith('gh pr create')));
+	assert.ok(calls.some((c) => cmdLine(c) === 'git fetch -q --depth 1 origin ' + SHA), '抓的必須是比對過的那個 sha，不能用分支名');
 });
 
 test('送審閘門：沒有通過紀錄（沒跑／進行中／失敗／取消時草稿 repo 都不會有 passed 分支）＝不取稿、不查不開 PR，印一行、不含代號', async () => {
