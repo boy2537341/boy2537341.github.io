@@ -2,7 +2,7 @@
 import ConclusionMark from '../components/ConclusionMark.astro';
 import { conclusionOf } from '../lib/conclusion';
 import FormattedDate from '../components/FormattedDate.astro';
-import MascotLine from '../components/MascotLine.astro';
+import HomeGallery from '../components/HomeGallery.astro';
 import MascotPeek from '../components/MascotPeek.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import SeriesMap from '../components/SeriesMap.astro';
@@ -33,7 +33,7 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		</div>
 	</section>
 
-	<MascotLine />
+	<HomeGallery />
 
 	<section class="sec">
 		<div class="wrap">

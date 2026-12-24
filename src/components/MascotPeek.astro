@@ -13,7 +13,7 @@ import Fig from './Fig.astro';
 		position: absolute;
 		right: 18px;
 		bottom: 100%;
-		overflow: hidden;
+		overflow: clip; /* 不用 hidden：hidden 的框會被 Tab／捲動推走，小人就浮起來 */
 		z-index: 1;
 	}
 	.peek :global(.kfig) {

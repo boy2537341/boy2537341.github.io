@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { CHARACTERS_PATH, CREDIT, CREDIT_LINK, GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, sectionScale, DEFAULT_CHARACTER, FAMILIES, HOME_LINE, HOME_SCENE, MASCOTS, ORIGINS, PEEK, getMascot, sceneLayers } from '../src/data/mascots.ts';
+import { CHARACTERS_PATH, CREDIT, CREDIT_LINK, GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, sectionScale, DEFAULT_CHARACTER, FAMILIES, HOME_GALLERY, HOME_SCENE, MASCOTS, ORIGINS, PEEK, getMascot, sceneLayers } from '../src/data/mascots.ts';
 
 const file = (src) => fileURLToPath(new URL('../public' + src, import.meta.url));
 
@@ -58,23 +58,26 @@ test('預設角色存在；沒指定或指定不存在的 id 都退回預設', (
 	assert.equal(getMascot('p1').id, 'p1');
 });
 
-test('首頁站位：5 個、順序固定、手機只留 3 個且珍珠不低於 40px、只有酪梨自動揮、最大的是原作 b1', () => {
-	assert.deepEqual(HOME_LINE.map((s) => s.id), ['m2', 'b1', 'p1', 'a1', 'm4']);
+test('首頁「小畫家的作品」：介紹句旁站的是 Q 版且標明 AI 畫的；下面三張全是她的原作、名稱與媒材齊全、只有一張整張畫', () => {
+	const g = HOME_GALLERY;
+	assert.equal(g.title, '小畫家的作品');
+	assert.equal(g.intro, '這些小人，都是我女兒珍珠畫的。');
+	assert.equal(g.host.id, 'p1');
+	assert.equal(getMascot(g.host.id).origin, 'imitation', '站在介紹句旁的是仿作');
+	assert.equal(g.host.note, '旁邊這位是珍珠的 Q 版，AI 照她的畫法畫的。');
+	assert.ok(g.host.hm >= 44 && g.host.hm <= g.host.h, '手機高度');
+	assert.equal(g.works.length, 3);
 	const ids = new Set(MASCOTS.map((m) => m.id));
-	for (const s of HOME_LINE) {
-		assert.ok(ids.has(s.id), s.id);
-		assert.ok(s.h > 0 && Number.isFinite(s.foot), `${s.id} 高度或落腳位移`);
+	for (const w of g.works) {
+		assert.ok(w.name.trim() && w.medium.trim(), '名稱與媒材');
+		assert.doesNotMatch(w.name + w.medium, /\d{4}/, '年份沒有紀錄就不寫');
+		if (w.id) {
+			assert.ok(ids.has(w.id), w.id + ' 不存在');
+			assert.equal(getMascot(w.id).origin, 'kid', w.id + ' 必須是她畫的');
+		}
 	}
-	const phone = HOME_LINE.filter((s) => !s.desktopOnly);
-	assert.deepEqual(phone.map((s) => s.id), ['b1', 'p1', 'a1']);
-	for (const s of phone) assert.ok(s.hm > 0 && s.hm <= s.h, `${s.id} 手機高度`);
-	assert.ok(HOME_LINE.find((s) => s.id === 'p1').hm >= 40, '珍珠手機高度 ≥40');
-	assert.deepEqual(HOME_LINE.filter((s) => s.first).map((s) => s.id), ['a1']);
-	assert.deepEqual(HOME_LINE.filter((s) => s.buddy).map((s) => s.id), ['p1', 'a1']);
-	assert.equal(HOME_LINE.filter((s) => s.gapAfter).length, 1, '地面線留一段連續空白');
-	assert.equal(HOME_LINE.find((s) => s.gapAfter).id, 'm2', '落單的是 m2');
-	assert.equal(HOME_LINE.reduce((a, s) => (s.h > a.h ? s : a)).id, 'b1');
-	assert.equal(new Set(HOME_LINE.map((s) => s.foot)).size > 2, true, '落腳位移不是全部一樣');
+	assert.equal(g.works.filter((w) => !w.id).length, 1, '整張畫只放一張');
+	assert.ok(sceneLayers().every((l) => l.origin === 'kid'), '整張畫的每一層都是她畫的');
 });
 
 test('卡片探頭：m3、露出的高度小於身高、只有一張卡', () => {
@@ -84,7 +87,7 @@ test('卡片探頭：m3、露出的高度小於身高、只有一張卡', () => 
 });
 
 test('頁尾說明一句', () => {
-	assert.equal(CREDIT, '站上的小人是家裡的小朋友畫的；珍珠和酪梨是照她的畫法另外畫的。');
+	assert.equal(CREDIT, '站上的小人是家裡的小朋友畫的；Q 版的珍珠和酪梨是照她的畫法另外畫的。');
 });
 
 test('整張畫場景資料仍在（獨立頁面之後用）：位置在畫內、可點的有 label、人只在 fig 上', () => {
@@ -134,7 +137,7 @@ test('角色頁縮放：區內最高的剛好到上限、其他同一倍率；�
 test('角色頁尾註記與入口：珍珠和酪梨（仿作）、頁尾連結文字在說明句裡、路徑是 /characters/', () => {
 	assert.deepEqual(GALLERY_NOTE.ids, ['p1', 'a1']);
 	for (const id of GALLERY_NOTE.ids) assert.equal(getMascot(id).origin, 'imitation');
-	assert.equal(GALLERY_NOTE.text, '珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
+	assert.equal(GALLERY_NOTE.text, 'Q 版的珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
 	assert.ok(CREDIT.includes(CREDIT_LINK));
 	assert.equal(CHARACTERS_PATH, '/characters/');
 });
