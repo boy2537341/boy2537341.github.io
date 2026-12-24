@@ -108,6 +108,25 @@ export const HOME_GALLERY = {
 		{ id: 'w5', name: '戴尖帽的企鵝一家', medium: '白板' },
 		{ id: 'r3', name: '彩虹兔子', medium: '素描本' },
 	] as { id?: string; name: string; medium: string }[],
+	/** 收合起來的其他作品：畫紙照片（裁到只剩紙、去中繼資料），放在 public/art/。只放她畫的、沒有人臉與手、沒有看得出的名字 */
+	more: [
+		{ src: '/art/01.webp', w: 680, h: 484, name: '海裡的大家', medium: '彩色筆' },
+		{ src: '/art/02.webp', w: 680, h: 484, name: '住了好多人的房子', medium: '彩色筆' },
+		{ src: '/art/03.webp', w: 680, h: 479, name: '彩虹下手牽手', medium: '彩色筆' },
+		{ src: '/art/04.webp', w: 680, h: 496, name: '樹上和樹下的朋友', medium: '彩色筆' },
+		{ src: '/art/05.webp', w: 680, h: 491, name: '水邊的一天', medium: '彩色筆' },
+		{ src: '/art/06.webp', w: 680, h: 475, name: '大彩虹', medium: '彩色筆' },
+		{ src: '/art/07.webp', w: 680, h: 467, name: '雪人和企鵝們', medium: '彩色筆' },
+		{ src: '/art/08.webp', w: 680, h: 486, name: '企鵝手牽手', medium: '彩色筆' },
+		{ src: '/art/09.webp', w: 680, h: 483, name: '烏龜', medium: '彩色筆' },
+		{ src: '/art/10.webp', w: 680, h: 492, name: '格子大烏龜', medium: '彩色筆和色鉛筆' },
+		{ src: '/art/11.webp', w: 680, h: 483, name: '刺刺的朋友和娃娃', medium: '彩色筆和色鉛筆' },
+		{ src: '/art/12.webp', w: 680, h: 495, name: '笑咪咪和牠的朋友', medium: '彩色筆' },
+		{ src: '/art/13.webp', w: 680, h: 480, name: '太陽下的一團線', medium: '彩色筆' },
+		{ src: '/art/14.webp', w: 680, h: 476, name: '好多顏色的一張', medium: '彩色筆' },
+		{ src: '/art/15.webp', w: 680, h: 488, name: '圖形和字母', medium: '彩色筆' },
+		{ src: '/art/16.webp', w: 680, h: 480, name: '鉛筆畫的刺刺', medium: '鉛筆' },
+	] as { src: string; w: number; h: number; name: string; medium: string }[],
 };
 
 /** 「小畫家的角色」頁（/characters/）：開頭句與分區。每區 ids 照順序畫、同一區用同一個縮放倍率（保留她畫的大小差）；scene＝整張畫場景（全站唯一放整張畫的地方） */
