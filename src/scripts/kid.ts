@@ -1,8 +1,8 @@
 export {};
-// 站在頁面上的小人（首頁那條線、卡片探頭、文章結尾、404）的互動。只有「點擊」才動，沒有任何閒置循環、hover、跟游標、捲動觸發。
+// 站在頁面上的小人（首頁介紹句旁、卡片探頭、文章結尾、404）的互動。只有「點擊」才動，沒有任何閒置循環、hover、跟游標、捲動觸發。
 // 點了加上動畫類別（go／nod／hi／duck 其一），動畫（steps 分格）播完 animationend 拿掉。
-// 點珍珠或酪梨（data-buddy）：150ms 後旁邊一位跟著 nod。
-// 首頁載入約 1 秒後，只有 data-first 的那位（酪梨）揮一次：同一次瀏覽工作階段只揮一次（sessionStorage）、
+// 點有 data-buddy 的那位（404 頁的珍珠）：150ms 後旁邊一位跟著 nod。
+// 首頁載入約 1 秒後，只有 data-first 的那位（介紹句旁的珍珠）揮一次：同一次瀏覽工作階段只揮一次（sessionStorage）、
 // 使用者已點過任何角色就取消、它不在可視範圍就跳過。
 // prefers-reduced-motion: reduce 時全部不動：不起任何計時器、不建 IntersectionObserver；播到一半切成 reduce 會清掉殘留的類別。
 const mq = matchMedia('(prefers-reduced-motion: reduce)');

@@ -90,34 +90,25 @@ export const getMascot = (id: string): Mascot => MASCOTS.find((m) => m.id === id
 /** 首頁那張畫的各層：資料裡有 scenePos 的角色，照陣列順序 */
 export const sceneLayers = (): (Mascot & { scenePos: ScenePos })[] => MASCOTS.filter((m): m is Mascot & { scenePos: ScenePos } => !!m.scenePos);
 
-/** 首頁那條線上的站位（由左到右）。h＝桌機顯示高度、hm＝手機顯示高度、foot＝腳底相對線的位移（負＝壓進線裡）；
- *  ml／mr＝左右外距（CSS 長度）、desktopOnly＝手機不放、buddy＝點它旁邊一位跟著點頭、first＝載入後約 1 秒自動揮一次（只有一位）、gapAfter＝這位右邊留一段空白（把落單的人和那群隔開） */
-export interface LineSlot {
-	id: string;
-	h: number;
-	hm?: number;
-	foot: number;
-	ml?: string;
-	mr?: string;
-	desktopOnly?: boolean;
-	buddy?: boolean;
-	first?: boolean;
-	gapAfter?: boolean;
-}
-export const HOME_LINE: LineSlot[] = [
-	{ id: 'm2', h: 88, foot: -3, ml: '16%', desktopOnly: true, gapAfter: true },
-	{ id: 'b1', h: 210, hm: 105, foot: -6 },
-	{ id: 'p1', h: 62, hm: 42, foot: -2, ml: '6px', buddy: true },
-	{ id: 'a1', h: 112, hm: 70, foot: -4, ml: '18px', buddy: true, first: true },
-	{ id: 'm4', h: 86, foot: -3, ml: '8px', mr: '5%', desktopOnly: true },
-];
 /** 卡片右上角探頭的人：只在桌機、只在第 cardIndex 張卡（0 起算）；h＝完整身高、show＝露出的高度（上半身，下面被卡片上緣遮住） */
 export const PEEK = { id: 'm3', h: 104, show: 44, cardIndex: 0 };
 /** 頁尾說明（站上的小人來源） */
 /** 頁尾說明裡連到角色頁的那一段字 */
 export const CREDIT_LINK = '家裡的小朋友畫的';
 export const CHARACTERS_PATH = '/characters/';
-export const CREDIT = '站上的小人是家裡的小朋友畫的；珍珠和酪梨是照她的畫法另外畫的。';
+export const CREDIT = '站上的小人是家裡的小朋友畫的；Q 版的珍珠和酪梨是照她的畫法另外畫的。';
+
+/** 首頁「小畫家的作品」：介紹句旁邊站她的 Q 版（AI 照她的畫法畫的，要標明），下面三張她的作品。works 沒有 id 的那張＝整張畫（各層疊起來）。works 只放 origin＝kid 的；年份沒有紀錄就不寫 */
+export const HOME_GALLERY = {
+	title: '小畫家的作品',
+	intro: '這些小人，都是我女兒珍珠畫的。',
+	host: { id: 'p1', h: 118, hm: 92, foot: -2, note: '旁邊這位是珍珠的 Q 版，AI 照她的畫法畫的。' },
+	works: [
+		{ name: '雲、草、房子和人', medium: '蠟筆' },
+		{ id: 'w5', name: '戴尖帽的企鵝一家', medium: '白板' },
+		{ id: 'r3', name: '彩虹兔子', medium: '素描本' },
+	] as { id?: string; name: string; medium: string }[],
+};
 
 /** 「小畫家的角色」頁（/characters/）：開頭句與分區。每區 ids 照順序畫、同一區用同一個縮放倍率（保留她畫的大小差）；scene＝整張畫場景（全站唯一放整張畫的地方） */
 export const GALLERY_INTRO = '這些角色都是家裡的小朋友畫的。點一下，他們會動。';
@@ -137,7 +128,7 @@ export const GALLERY: GallerySection[] = [
 	{ id: 'scene', title: '她的一張畫', blurb: '整張畫原樣放在這裡：雲、草、房子、氣球和人。', scene: true },
 ];
 /** 頁尾小字：不是她畫的那兩位，旁邊放小圖（明顯比上面的原作小） */
-export const GALLERY_NOTE = { text: '珍珠和酪梨不是她畫的，是照她的畫法另外畫的。', ids: ['p1', 'a1'], h: 52 };
+export const GALLERY_NOTE = { text: 'Q 版的珍珠和酪梨不是她畫的，是照她的畫法另外畫的。', ids: ['p1', 'a1'], h: 52 };
 /** 單一角色顯示高度上限（px）：桌機、手機 */
 export const GALLERY_MAX_H = { desktop: 220, phone: 150 };
 /** 一區的縮放倍率：區內最高的那位剛好到上限，其他同一倍率（保留她畫的大小差） */

@@ -2,8 +2,8 @@
 // 順便驗 Note（小管家補充，think 表情）在 MDX 裡能用。
 // 另外一組臨時文章（zz-as-*：雙日期、草稿、一般、帶時間的日期、slug 覆寫、檔名大寫、巢狀目錄、標題與摘要含特殊字元）
 // 跟同一次建置一起產出，用來驗 llms.txt／sitemap／結構化資料：草稿不漏、日期優先序、每篇已發布文章都列、不標而不是標錯。
-// 順便驗 Note（小管家補充，think 表情）在 MDX 裡能用，以及「角色資料驅動」：臨時在 src/data/mascots.ts 加一筆假角色（並放進 HOME_LINE 站位），
-// 臨時文章用 <Mascot character="zz-fake">，建置後首頁那條線與文章都要畫出它；測完把 mascots.ts 原樣寫回。
+// 順便驗 Note（小管家補充，think 表情）在 MDX 裡能用，以及「角色資料驅動」：臨時在 src/data/mascots.ts 加一筆假角色（並放進首頁 HOME_GALLERY 的作品），
+// 臨時文章用 <Mascot character="zz-fake">，建置後首頁作品區與文章都要畫出它；測完把 mascots.ts 原樣寫回。
 // 做法：寫一篇臨時文章到 src/content/blog，建置到另一個目錄（不動 dist），測完（成功或失敗）都把臨時文章刪掉。
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -50,8 +50,8 @@ const ldOfOut = (id) => {
 };
 const DATA = 'src/data/mascots.ts';
 const FAKE = "\t{ id: 'zz-fake', family: 'glitter', origin: 'imitation', src: '/mascot/p1.webp', night: '/mascot/night/p1.webp', w: 486, h: 400, label: '假角色' },\n";
-const FAKE_LINE = "\t{ id: 'zz-fake', h: 50, foot: -1 },\n";
-const LINE_ANCHOR = 'export const HOME_LINE: LineSlot[] = [\n';
+const FAKE_WORK = "\t\t{ id: 'zz-fake', name: '假作品', medium: '測試' },\n";
+const WORK_ANCHOR = '\tworks: [\n';
 const ANCHOR = '\t// 亮粉家：';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 let server, base;
@@ -60,7 +60,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
 	const dataOrig = readFileSync(DATA, 'utf8');
-	if (!dataOrig.includes(ANCHOR) || !dataOrig.includes(LINE_ANCHOR) || dataOrig.includes('zz-fake')) throw new Error('mascots.ts 的樣子不對，測試不動它');
+	if (!dataOrig.includes(ANCHOR) || dataOrig.split(WORK_ANCHOR).length !== 2 || dataOrig.includes('zz-fake')) throw new Error('mascots.ts 的樣子不對，測試不動它');
 	mkdirSync(DIR, { recursive: true });
 	writeFileSync(
 		join(DIR, 'index.mdx'),
@@ -86,7 +86,7 @@ import Mascot from '../../../components/Mascot.astro';
 	);
 	writeAsPosts();
 	try {
-		writeFileSync(DATA, dataOrig.replace(ANCHOR, FAKE + ANCHOR).replace(LINE_ANCHOR, LINE_ANCHOR + FAKE_LINE));
+		writeFileSync(DATA, dataOrig.replace(ANCHOR, FAKE + ANCHOR).replace(WORK_ANCHOR, WORK_ANCHOR + FAKE_WORK));
 		execFileSync('npx', ['astro', 'build', '--outDir', OUT], { stdio: 'pipe', shell: true });
 	} finally {
 		writeFileSync(DATA, dataOrig);
@@ -206,14 +206,13 @@ test('對不上代號的文章不標 lastmod（不標，而不是標錯）：slu
 	}
 });
 
-test('角色資料驅動：資料加一筆就渲染出來（首頁那條線、<Mascot character>），測完資料檔已還原', async ({ page }) => {
+test('角色資料驅動：資料加一筆就渲染出來（首頁作品區、<Mascot character>），測完資料檔已還原', async ({ page }) => {
 	expect(readFileSync(DATA, 'utf8'), 'mascots.ts 要已還原').not.toContain('zz-fake');
 	await page.goto(`${base}/`);
-	const fig = page.locator('.line button.kfig[data-mascot="zz-fake"]');
-	await expect(fig).toHaveCount(1);
-	await expect(fig).toHaveAttribute('aria-label', '假角色');
-	await expect(fig).toHaveAttribute('data-origin', 'imitation');
-	await expect(page.locator('.line button.kfig')).toHaveCount(6);
+	const li = page.locator('[data-home-gallery] .works li');
+	await expect(li).toHaveCount(4);
+	await expect(li.first().locator('b')).toHaveText('假作品');
+	await expect(li.first().locator('img')).toHaveAttribute('src', '/mascot/p1.webp');
 	await page.goto(`${base}/blog/zz-fixture-no-summary/`);
 	const m = page.locator('[data-mascot="zz-fake"]');
 	await expect(m).toHaveCount(1);

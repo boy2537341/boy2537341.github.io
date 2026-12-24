@@ -198,16 +198,16 @@ test('頁尾小字那一段：珍珠和酪梨的小圖明顯比原作小', async
 	expect(await page.locator('[data-note] .kfig').evaluateAll((els) => els.map((e) => e.dataset.mascot))).toEqual(GALLERY_NOTE.ids);
 });
 
-test('入口：首頁那條線附近有文字連結（桌機與手機都在、≥44px 高、點得到）；頁尾那句的「家裡的小朋友畫的」連過來；主導覽列沒有它', async ({ page }) => {
+test('入口：首頁作品區下面有文字連結（桌機與手機都在、≥44px 高、點得到）；頁尾那句的「家裡的小朋友畫的」連過來；主導覽列沒有它', async ({ page }) => {
 	for (const vw of [1280, 390]) {
 		await page.setViewportSize({ width: vw, height: 900 });
 		await page.goto('/');
-		const a = page.getByRole('link', { name: '看她全部的角色 →' });
+		const a = page.getByRole('link', { name: '看她全部的作品 →' });
 		await expect(a).toBeVisible();
 		expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
-		const line = await page.locator('.line').boundingBox();
+		const line = await page.locator('[data-home-gallery] .works').boundingBox();
 		const ab = await a.boundingBox();
-		expect(Math.abs(ab.y - (line.y + line.height)), '就在那條線下面').toBeLessThan(60);
+		expect(Math.abs(ab.y - (line.y + line.height)), '就在三張作品下面').toBeLessThan(60);
 		await a.click();
 		await expect(page).toHaveURL(/\/characters\/$/);
 	}

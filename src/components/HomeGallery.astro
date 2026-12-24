@@ -1,0 +1,183 @@
+---
+// 首頁「小畫家的作品」：主視覺與最新文章中間獨立一區。介紹句旁邊站著她的 Q 版（點了會動，互動共用 src/scripts/kid.ts），下面三張作品，再連到全部。
+// 內容全在 src/data/mascots.ts 的 HOME_GALLERY。作品只放她畫的（origin＝kid）；Q 版是 AI 照她的畫法畫的，旁邊一定要標明。
+// 作品一律放在固定的紙色上、用原色圖，三種閱讀模式都看得清楚黑色筆跡。
+import { CHARACTERS_PATH, HOME_GALLERY, HOME_SCENE, getMascot, sceneLayers } from '../data/mascots';
+import Fig from './Fig.astro';
+const { title, intro, host, works } = HOME_GALLERY;
+const layers = sceneLayers();
+---
+
+<section class="kidsec" aria-labelledby="h-kid-gallery" data-home-gallery>
+	<div class="wrap">
+		<h2 id="h-kid-gallery">{title}</h2>
+		<div class="host">
+			<div class="ground"><Fig id={host.id} h={host.h} hm={host.hm} foot={host.foot} first eager /></div>
+			<div class="say">
+				<p class="intro">{intro}</p>
+				<p class="note">{host.note}</p>
+			</div>
+		</div>
+		<ul class="works">
+			{works.map((w) => {
+				const m = w.id ? getMascot(w.id) : undefined;
+				return (
+					<li>
+						<div class="paper">
+							{m ? (
+								<img src={m.src} width={m.w} height={m.h} alt={`${w.name}，${w.medium}`} loading="lazy" decoding="async" />
+							) : (
+								<div class="scene" role="img" aria-label={`${w.name}，${w.medium}`} style={`aspect-ratio:${HOME_SCENE.aspect}`}>
+									{layers.map((l) => (
+										<img src={l.src} width={l.w} height={l.h} alt="" loading="lazy" decoding="async" style={`left:${l.scenePos.left}%;top:${l.scenePos.top}%;width:${l.scenePos.width}%`} />
+									))}
+								</div>
+							)}
+						</div>
+						<b>{w.name}</b>
+						<small>{w.medium}</small>
+					</li>
+				);
+			})}
+		</ul>
+		<p class="all"><a href={CHARACTERS_PATH}>看她全部的作品 →</a></p>
+	</div>
+</section>
+<script>
+	import '../scripts/kid.ts';
+</script>
+<style>
+	.kidsec {
+		padding-block: clamp(24px, 4vw, 44px) clamp(8px, 2vw, 20px);
+	}
+	.wrap {
+		max-width: var(--wrap);
+		margin: 0 auto;
+		padding-inline: var(--gutter);
+	}
+	h2 {
+		margin: 0;
+		font-size: 1.4rem;
+	}
+	.host {
+		display: flex;
+		align-items: flex-end;
+		gap: 18px;
+		margin: 6px 0 20px;
+	}
+	.ground {
+		flex: none;
+		padding-inline: 8px;
+		border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--bg));
+	}
+	.say {
+		min-width: 0;
+		padding-bottom: 14px;
+	}
+	.intro {
+		margin: 0;
+		font-size: 1.15rem;
+	}
+	.note {
+		margin: 4px 0 0;
+		color: var(--soft);
+		font-size: 0.88rem;
+	}
+	.works {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.works li {
+		min-width: 0;
+	}
+	.paper {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 4 / 3;
+		padding: 10px;
+		box-sizing: border-box;
+		overflow: hidden;
+		background: #f6f1e8;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		margin-bottom: 8px;
+	}
+	:global(:root[data-read='night']) .paper {
+		background: #d8cfbc;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-read])) .paper {
+			background: #d8cfbc;
+		}
+	}
+	.paper > img {
+		width: 100%;
+		height: 100%;
+		min-height: 0;
+		object-fit: contain;
+	}
+	.scene {
+		position: relative;
+		width: 100%;
+	}
+	.scene img {
+		position: absolute;
+		height: auto;
+	}
+	.works b,
+	.works small {
+		display: block;
+		line-height: 23px;
+	}
+	.works b {
+		font-size: 0.95rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.works small {
+		color: var(--soft);
+	}
+	.all {
+		margin: 6px 0 0;
+		text-align: right;
+		font-size: 0.95rem;
+	}
+	.all a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+	@media (max-width: 760px) {
+		.host {
+			gap: 12px;
+		}
+		.say {
+			padding-bottom: 4px;
+		}
+		.intro {
+			font-size: 1rem;
+		}
+		.ground :global(.kfig img) {
+			height: var(--hm);
+		}
+		.works {
+			gap: 10px;
+		}
+		.paper {
+			aspect-ratio: 1;
+			padding: 6px;
+		}
+		.works b {
+			white-space: normal;
+			font-size: 0.88rem;
+		}
+		.works small {
+			font-size: 0.8rem;
+		}
+	}
+</style>

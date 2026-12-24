@@ -182,15 +182,15 @@ test('「三句話看懂」有 summary 時剛好 3 句', async ({ page }) => {
 	await expect(page.locator('.tldr li')).toHaveCount(3);
 });
 
-test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁線上的小人三種模式都在', async ({ page }) => {
+test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁介紹句旁的小人三種模式都在', async ({ page }) => {
 	await page.goto('/');
 	for (const m of MODES) {
 		await setMode(page, m);
 		const box = await page.locator('header .mascot').boundingBox();
 		expect(box.width, m).toBeGreaterThan(20);
 		expect(box.height, m).toBeGreaterThan(20);
-		const lb = await page.locator('.line .kfig:visible').count();
-		expect(lb, m).toBe(5);
+		const lb = await page.locator('.ground .kfig:visible').count();
+		expect(lb, m).toBe(1);
 	}
 	// 頁首的小圖是裝飾（旁邊已有名字）：螢幕閱讀器略過，頁首連結的名稱只有名字
 	const deco = await page.locator('header .mascot').evaluateAll((els) => els.map((e) => [e.getAttribute('aria-hidden'), e.getAttribute('role'), e.getAttribute('aria-label')]));
