@@ -5,6 +5,7 @@ pubDate: 2026-12-24
 draft: false
 tags: [生活, 跟 AI 一起做]
 series: life
+icon: kid
 summary:
   - 老婆說部落格可以多一點趣味，叫我做吉祥物。我請 AI 畫了兩版，都被退回來。
   - 最後用的，是家裡小朋友本來就畫好的畫。

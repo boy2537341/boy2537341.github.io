@@ -13,3 +13,13 @@ export const ICONS = {
 } as const;
 
 export type IconKey = keyof typeof ICONS;
+
+// 單篇文章自己的小圖示（96×80 viewBox），文章用 frontmatter 的 icon 填代號（content.config.ts 的列舉要同步）。
+// album＝相簿、kid＝蠟筆小人（另外畫的，不是小朋友的原作）、bot＝機器人。沒填就退回所屬系列的圖示。
+export const POST_ICONS = {
+	album: '<rect x="22" y="6" width="60" height="48" rx="7" fill="var(--acc2)" transform="rotate(9 52 30)"/><rect x="10" y="16" width="68" height="54" rx="8" fill="var(--acc)"/><rect x="16" y="22" width="56" height="42" rx="4" fill="var(--card)"/><circle cx="30" cy="34" r="5.5" fill="var(--acc2)"/><path d="M16 60V56L32 43L42 51L56 36L72 50V60Q72 64 68 64H20Q16 64 16 60Z" fill="var(--acc)"/>',
+	kid: '<g fill="none" stroke="var(--acc)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M34 9C24 8 17 15 18 24C19 33 26 37 34 36C43 36 49 30 48 21C47 13 42 9 32 10"/><path d="M27 29Q33 34 40 28"/><path d="M33 37L21 61L47 60Z"/><path d="M29 45L12 36M37 45L53 40"/><path d="M29 62L28 73M39 62L41 73"/></g><circle cx="28" cy="21" r="2.6" fill="var(--acc)"/><circle cx="38" cy="20.5" r="2.6" fill="var(--acc)"/><path d="M52 75Q62 69 69 73" fill="none" stroke="var(--acc2)" stroke-width="4.5" stroke-linecap="round"/><g transform="translate(70 72) rotate(24)"><path d="M0 0L-7 -13H7Z" fill="var(--acc2)"/><rect x="-8" y="-52" width="16" height="40" rx="2.5" fill="var(--acc2)"/><path d="M-8 -45H8M-8 -20H8" stroke="var(--card)" stroke-width="3"/></g>',
+	bot: '<rect x="22" y="7" width="52" height="66" rx="10" fill="var(--acc)"/><g fill="var(--card)"><circle cx="38" cy="26" r="6"/><circle cx="58" cy="26" r="6"/><rect x="33" y="46" width="30" height="5.5" rx="2.7"/><rect x="33" y="57" width="30" height="5.5" rx="2.7"/></g>',
+} as const;
+
+export type PostIconKey = keyof typeof POST_ICONS;

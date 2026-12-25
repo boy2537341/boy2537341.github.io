@@ -8,6 +8,7 @@ import Footer from '../components/Footer.astro';
 import FormattedDate from '../components/FormattedDate.astro';
 import Header from '../components/Header.astro';
 import Mascot from '../components/Mascot.astro';
+import PostNav from '../components/PostNav.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import { LANG, SITE_TITLE } from '../consts';
 import { SERIES } from '../data/series';
@@ -119,6 +120,7 @@ const s = series ? SERIES[series] : undefined;
 						<Mascot character="p1" size={72} foot={-2} interactive label="珍珠揮手，點一下會再揮一次" />
 					</div>
 				</div>
+				{ogArticleId && <PostNav id={ogArticleId} />}
 			</article>
 			{
 				toc.length > 0 && (

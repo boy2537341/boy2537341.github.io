@@ -20,6 +20,8 @@ const blog = defineCollection({
 			// 選填：作者本人的一句事後心得（只能是他自己的話，AI 不代寫）。沒填就不顯示。
 			// 選填：所屬系列（id 見 src/data/series.ts；目前有 trunk、life）。沒填就不顯示系列 chip 與卡片圖示。
 			series: z.enum(['trunk', 'life']).optional(),
+			// 選填：這篇自己的小圖示（代號見 src/components/icons.ts 的 POST_ICONS）。沒填就用所屬系列的圖示。
+			icon: z.enum(['album', 'kid', 'bot']).optional(),
 			// 選填：「三句話看懂」，剛好三句。沒填就整塊不出現。（另一張卡會用同一個欄位產 llms.txt，欄位名與型別不要改）
 			summary: z.array(z.string().min(1)).length(3).optional(),
 			afterthought: z.string().min(1).optional(),

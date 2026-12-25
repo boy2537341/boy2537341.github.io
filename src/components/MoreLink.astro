@@ -1,0 +1,31 @@
+---
+// 「看全部文章 →」這類導覽連結：螢光筆底，點擊範圍高 44px。
+interface Props {
+	href: string;
+}
+const { href } = Astro.props;
+---
+
+<a class="more" href={href}><span><slot /> →</span></a>
+
+<style>
+	.more {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		font-size: 15px;
+		white-space: nowrap;
+		text-decoration: none;
+	}
+	.more span {
+		background: linear-gradient(transparent 58%, var(--mark) 58%);
+		padding: 0 2px;
+		border-bottom: 1.5px dotted var(--acc-text);
+	}
+	.more:hover {
+		text-decoration: none;
+	}
+	.more:hover span {
+		background: var(--mark);
+	}
+</style>

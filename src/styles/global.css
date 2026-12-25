@@ -22,6 +22,9 @@
 	--hero: #2f7d73;
 	--heroInk: #fffaf0;
 	--tag: #efe4cf;
+	/* 首頁系列卡的框、文末導覽的分隔線與虛線框；夜間在下面另外給值 */
+	--card-edge: var(--acc);
+	--nav-line: var(--line);
 }
 :root[data-read='green'] {
 	color-scheme: light;
@@ -40,6 +43,8 @@
 }
 :root[data-read='night'] {
 	color-scheme: dark;
+	--card-edge: color-mix(in srgb, var(--acc) 55%, var(--line));
+	--nav-line: color-mix(in srgb, var(--soft) 30%, var(--line));
 	--bg: #1c1a17;
 	--card: #25221e;
 	--ink: #e8e0d2;
@@ -57,6 +62,8 @@
 @media (prefers-color-scheme: dark) {
 	:root:not([data-read]) {
 		color-scheme: dark;
+		--card-edge: color-mix(in srgb, var(--acc) 55%, var(--line));
+		--nav-line: color-mix(in srgb, var(--soft) 30%, var(--line));
 		--bg: #1c1a17;
 		--card: #25221e;
 		--ink: #e8e0d2;
