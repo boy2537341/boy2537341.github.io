@@ -1,4 +1,5 @@
 ---
+import PostThumb from '../components/PostThumb.astro';
 import { CLAUDE_PROFILE_URL, PAGE_DESC } from '../consts';
 import { WORKS } from '../data/works';
 import Page from '../layouts/Page.astro';
@@ -14,19 +15,22 @@ const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
 		{
 			works.map((w) => (
 				<li>
-					<a class="title" href={w.url} target="_blank" rel="noopener">
-						{w.title}
-					</a>
+					<PostThumb icon={w.icon} series={w.series} />
+					<div class="info">
+						<a class="title" href={w.url} target="_blank" rel="noopener">
+							{w.title}
+						</a>
+						<p class="meta">
+							<time datetime={w.published}>{w.published}</time>
+							{w.post && (
+								<>
+									{' · 相關文章：'}
+									<a href={w.post.href}>{w.post.label}</a>
+								</>
+							)}
+						</p>
+					</div>
 					<p class="desc">{w.description}</p>
-					<p class="meta">
-						<time datetime={w.published}>{w.published}</time>
-						{w.post && (
-							<>
-								{' · 相關文章：'}
-								<a href={w.post.href}>{w.post.label}</a>
-							</>
-						)}
-					</p>
 				</li>
 			))
 		}
@@ -43,25 +47,51 @@ const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
 		padding: 0;
 		margin: 1.5rem 0;
 	}
+	/* 版面比照 /blog/ 列表：左小圖、右標題；窄畫面說明跨整列，700px 起排在右欄 */
 	.works li {
-		padding: 1rem 0;
+		display: grid;
+		grid-template-columns: 68px minmax(0, 1fr);
+		gap: 4px 14px;
+		margin: 0;
+		padding: 18px 0;
 		border-top: 1px solid var(--line);
 	}
 	.works li:last-child {
 		border-bottom: 1px solid var(--line);
 	}
 	.title {
+		display: block;
+		width: fit-content;
 		font-family: var(--disp);
 		font-weight: 700;
-		font-size: 1.25rem;
-	}
-	.desc {
-		margin: 0.4rem 0 0.3rem;
+		font-size: 18px;
+		line-height: 1.45;
 	}
 	.meta {
-		margin: 0;
+		margin: 0.2rem 0 0;
 		color: var(--soft);
-		font-size: 0.88rem;
+		font-size: 14px;
+	}
+	.desc {
+		grid-column: 1 / -1;
+		margin: 4px 0 0;
+		font-size: 15px;
+	}
+	@media (min-width: 700px) {
+		.works li {
+			grid-template-columns: 104px minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+			gap: 4px 22px;
+		}
+		.works li :global(.thumb) {
+			grid-row: 1 / 3;
+		}
+		.title {
+			font-size: 21px;
+		}
+		.desc {
+			grid-column: 2;
+		}
 	}
 	.more {
 		color: var(--soft);
