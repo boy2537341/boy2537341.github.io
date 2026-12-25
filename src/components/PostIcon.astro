@@ -1,0 +1,17 @@
+---
+// 一篇文章的小圖示：有填 icon 就畫自己的，沒填退回系列圖示（沒有系列＝書本）。
+// 兩種都放進同一個 96×80 的框，外層只要管寬度。旁邊一定有標題，所以對輔助科技隱藏。
+import { SERIES, type SeriesId } from '../data/series';
+import { ICONS, POST_ICONS, type PostIconKey } from './icons';
+
+interface Props {
+	icon?: PostIconKey;
+	series?: SeriesId;
+}
+const { icon, series } = Astro.props;
+const fallback = series ? SERIES[series].icon : 'book';
+// 系列圖示是 24×24：放大 10/3 倍（80×80），左右置中
+const inner = icon ? POST_ICONS[icon] : `<g transform="translate(8 0) scale(3.3333)">${ICONS[fallback]}</g>`;
+---
+
+<svg class="post-icon" data-icon={icon ?? fallback} viewBox="0 0 96 80" aria-hidden="true" focusable="false" set:html={inner} />

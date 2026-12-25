@@ -2,10 +2,21 @@
 import ConclusionMark from '../../components/ConclusionMark.astro';
 import { conclusionOf } from '../../lib/conclusion';
 import FormattedDate from '../../components/FormattedDate.astro';
+import PostThumb from '../../components/PostThumb.astro';
+import { SERIES, SERIES_IDS, type SeriesId } from '../../data/series';
 import Page from '../../layouts/Page.astro';
 import { getPublishedPosts } from '../../lib/posts';
 
 const posts = await getPublishedPosts();
+const countOf = (id: SeriesId) => posts.filter((p) => p.data.series === id).length;
+// 切換鈕的順序：生活在前（站長看過的版面）；之後新增的系列接在後面。沒有文章的系列不列。
+const FIRST: SeriesId[] = ['life', 'trunk'];
+const tabs = [...FIRST, ...SERIES_IDS.filter((id) => !FIRST.includes(id))].filter((id) => countOf(id) > 0);
+// 日期後面那一串：系列名稱＋標籤；和系列名稱重複的標籤（「生活」、「架構」之於「架構主幹」）不再列
+const metaOf = (series: SeriesId | undefined, tags: string[]) => {
+	const name = series ? SERIES[series].name : undefined;
+	return name ? [name, ...tags.filter((t) => !name.startsWith(t))] : tags;
+};
 ---
 
 <Page title="文章｜駱忠宇 Chung-Yu Luo" description="全部文章，新的在前。">
@@ -14,51 +25,147 @@ const posts = await getPublishedPosts();
 		posts.length === 0 ? (
 			<p class="muted">第一批文章預計 2027 年 1 月底前上線。在那之前，可以先看<a href="/series/">鐵人賽 30 天連載</a>。</p>
 		) : (
-			<ul class="posts">
-				{posts.map((post) => (
-					<li>
-						<ConclusionMark value={conclusionOf(post.data)} size="small" />
-						<a class="title" href={`/blog/${post.id}/`}>
-							{post.data.title}
-						</a>
-						<p class="meta muted">
-							<FormattedDate date={post.data.pubDate} />・{post.data.tags.join('・')}
-						</p>
-						<p class="desc">{post.data.description}</p>
-					</li>
-				))}
-			</ul>
+			<>
+				{/* 切換鈕：沒有 JavaScript 時按了沒用，先藏起來；這時下面是全部文章 */}
+				<div class="tabs" role="group" aria-label="系列" hidden>
+					<button type="button" data-series="all" aria-pressed="true">全部 {posts.length}</button>
+					{tabs.map((id) => (
+						<button type="button" data-series={id} aria-pressed="false">{SERIES[id].name} {countOf(id)}</button>
+					))}
+				</div>
+				<ul class="posts">
+					{posts.map((post) => (
+						<li data-series={post.data.series}>
+							<a class="row" href={`/blog/${post.id}/`}>
+								<PostThumb icon={post.data.icon} series={post.data.series} />
+								<div class="info">
+									<ConclusionMark value={conclusionOf(post.data)} size="small" />
+									<span class="title">{post.data.title}</span>
+									<span class="meta muted">
+										<FormattedDate date={post.data.pubDate} />・{metaOf(post.data.series, post.data.tags).join('・')}
+									</span>
+								</div>
+								<p class="desc">{post.data.description}</p>
+							</a>
+						</li>
+					))}
+				</ul>
+			</>
 		)
 	}
 </Page>
 
+<script>
+	const group = document.querySelector<HTMLElement>('.tabs');
+	if (group) {
+		const btns = [...group.querySelectorAll<HTMLButtonElement>('button[data-series]')];
+		const rows = [...document.querySelectorAll<HTMLElement>('.posts li')];
+		const show = (want: string) => {
+			const key = btns.some((b) => b.dataset.series === want) ? want : 'all';
+			for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.series === key));
+			for (const li of rows) li.hidden = key !== 'all' && li.dataset.series !== key;
+			return key;
+		};
+		group.hidden = false;
+		// 首頁系列卡片與文末「全部 N 篇」帶 ?series= 進來
+		show(new URLSearchParams(location.search).get('series') ?? 'all');
+		group.addEventListener('click', (e) => {
+			const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-series]');
+			if (!b) return;
+			const key = show(b.dataset.series ?? 'all');
+			const url = new URL(location.href);
+			if (key === 'all') url.searchParams.delete('series');
+			else url.searchParams.set('series', key);
+			history.replaceState(history.state, '', url);
+		});
+	}
+</script>
+
 <style>
+	h1 {
+		margin-bottom: 1.2rem;
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0 0 1.4rem;
+	}
+	.tabs[hidden] {
+		display: none;
+	}
+	.tabs button {
+		min-height: 44px;
+		padding: 0 16px;
+		border-radius: 22px;
+		border: 1.5px solid var(--line);
+		background: var(--card);
+		color: var(--ink);
+		font-family: var(--disp);
+		font-weight: 700;
+		font-size: 16px;
+		cursor: pointer;
+	}
+	.tabs button[aria-pressed='true'] {
+		background: var(--acc);
+		border-color: var(--acc);
+		color: var(--card);
+	}
 	.posts {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2rem;
 	}
 	.posts li {
 		margin: 0;
+		border-top: 1px solid var(--line);
+	}
+	.row {
+		display: grid;
+		grid-template-columns: 68px minmax(0, 1fr);
+		gap: 4px 14px;
+		padding: 18px 0;
+	}
+	.row:hover {
+		text-decoration: none;
 	}
 	.title {
 		display: block;
 		font-family: var(--disp);
 		font-weight: 700;
-		font-size: 1.35rem;
-		line-height: 1.4;
-		text-decoration: none;
+		font-size: 18px;
+		line-height: 1.45;
 	}
-	.title:hover {
+	.row:hover .title {
 		text-decoration: underline;
 		text-decoration-color: var(--acc);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 4px;
 	}
-	.meta,
+	.meta {
+		display: block;
+		margin-top: 0.2rem;
+		font-size: 14px;
+	}
 	.desc {
-		margin: 0.2rem 0 0;
-		font-size: 0.9rem;
+		grid-column: 1 / -1;
+		margin: 4px 0 0;
+		font-size: 15px;
+	}
+	@media (min-width: 700px) {
+		.row {
+			grid-template-columns: 104px minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+			gap: 4px 22px;
+		}
+		.row :global(.thumb) {
+			grid-row: 1 / 3;
+		}
+		.title {
+			font-size: 21px;
+		}
+		.desc {
+			grid-column: 2;
+		}
 	}
 </style>

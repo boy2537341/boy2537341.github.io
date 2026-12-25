@@ -1,0 +1,30 @@
+---
+// 正方形小圖：系列色塊底＋文章圖示（文章列表、文末導覽用）。邊長由外層決定。
+import { SERIES, type SeriesId } from '../data/series';
+import type { PostIconKey } from './icons';
+import PostIcon from './PostIcon.astro';
+
+interface Props {
+	icon?: PostIconKey;
+	series?: SeriesId;
+}
+const { icon, series } = Astro.props;
+const cover = series ? SERIES[series].cover : 'var(--acc)';
+---
+
+<span class="thumb" style={`--cover:${cover}`}><PostIcon icon={icon} series={series} /></span>
+
+<style>
+	.thumb {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		aspect-ratio: 1;
+		align-self: start;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--cover) 32%, var(--card));
+	}
+	.thumb :global(.post-icon) {
+		width: 76%;
+	}
+</style>

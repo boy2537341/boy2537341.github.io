@@ -15,6 +15,8 @@ draft: false        # true＝不出現在網站上
 tags: [Copilot Studio, 維運]
 # updatedDate: 2027-02-01   # 選填
 # heroImage: ./cover.png    # 選填
+# series: life              # 選填：trunk 或 life
+# icon: album               # 選填：album、kid、bot；沒填就用系列的圖示
 ---
 ```
 

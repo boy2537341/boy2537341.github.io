@@ -4,9 +4,12 @@ import { conclusionOf } from '../lib/conclusion';
 import FormattedDate from '../components/FormattedDate.astro';
 import HomeGallery from '../components/HomeGallery.astro';
 import MascotPeek from '../components/MascotPeek.astro';
+import MoreLink from '../components/MoreLink.astro';
+import PostIcon from '../components/PostIcon.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import SeriesMap from '../components/SeriesMap.astro';
 import { SITE_DESCRIPTION } from '../consts';
+import { IRONMAN } from '../data/ironman';
 import { PEEK } from '../data/mascots';
 import { SERIES } from '../data/series';
 import Page from '../layouts/Page.astro';
@@ -17,6 +20,8 @@ const latest = posts.slice(0, 6);
 const first = posts[0];
 // 只列「有已發布文章」的系列
 const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.series === s.id));
+const countOf = (id: string) => posts.filter((p) => p.data.series === id).length;
+const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 ---
 
 <Page title="駱忠宇 Chung-Yu Luo" description={SITE_DESCRIPTION} bare>
@@ -37,7 +42,10 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 
 	<section class="sec">
 		<div class="wrap">
-			<h2>最新文章</h2>
+			<div class="hd">
+				<h2>最新文章</h2>
+				{posts.length > 0 && <MoreLink href="/blog/">看全部文章</MoreLink>}
+			</div>
 			{
 				latest.length === 0 ? (
 					<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
@@ -49,7 +57,7 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 								<div class="cell">
 								<a class="post" href={`/blog/${post.id}/`}>
 									<span class="cov" style={`--cover:${s?.cover ?? 'var(--acc)'}`}>
-										<SeriesIcon icon={s?.icon ?? 'book'} size={64} />
+										<PostIcon icon={post.data.icon} series={post.data.series} />
 									</span>
 									<span class="bd">
 										<ConclusionMark value={conclusionOf(post.data)} size="small" />
@@ -76,13 +84,14 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 			<div class="series">
 				{
 					usedSeries.map((s) => (
-						<div class="ser">
+						<a class="ser" href={`/blog/?series=${s.id}`}>
 							<SeriesIcon icon={s.icon} size={44} />
 							<div>
 								<b>{s.name}</b>
 								<p>{s.blurb}</p>
+								<span class="go">看 {countOf(s.id)} 篇 →</span>
 							</div>
-						</div>
+						</a>
 					))
 				}
 				<a class="ser" href="/series/">
@@ -90,6 +99,7 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 					<div>
 						<b>鐵人賽</b>
 						<p>2026 年 8 月的 30 天連載，加三篇番外：在家裡 NAS 上架 AI 代理人的過程。</p>
+						<span class="go">看 {ironmanCount} 篇 →</span>
 					</div>
 				</a>
 			</div>
@@ -159,6 +169,17 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		margin: 0 0 14px;
 		font-size: 1.4rem;
 	}
+	.hd {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 12px;
+		margin-bottom: 10px;
+	}
+	.hd h2 {
+		margin-bottom: 0;
+	}
 	.cards {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -190,6 +211,14 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		aspect-ratio: 16 / 9;
 		background: color-mix(in srgb, var(--cover) 32%, var(--card));
 	}
+	.cov :global(.post-icon) {
+		width: 108px;
+	}
+	@media (min-width: 700px) {
+		.cov :global(.post-icon) {
+			width: 88px;
+		}
+	}
 	.bd {
 		display: block;
 		padding: 14px 16px 16px;
@@ -214,7 +243,8 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		align-items: start;
 		padding: 16px;
 		border-radius: 16px;
-		background: var(--tag);
+		background: var(--card);
+		border: 1.5px solid var(--card-edge);
 		color: var(--ink);
 		text-decoration: none;
 	}
@@ -230,5 +260,18 @@ const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.
 		margin: 2px 0 0;
 		font-size: 14.5px;
 		line-height: 1.6;
+	}
+	.go {
+		display: block;
+		margin-top: 6px;
+		font-size: 14.5px;
+		font-weight: 700;
+		color: var(--acc-text);
+	}
+	a.ser:hover b,
+	.post:hover h3 {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 4px;
 	}
 </style>

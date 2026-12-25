@@ -1,0 +1,198 @@
+---
+// 文末導覽：上一篇（較舊）、下一篇（較新）、同系列。順序和 /blog/ 列表同一個來源（getPublishedPosts，新的在前）。
+// 沒有系列的文章不顯示「同系列」。
+import { SERIES } from '../data/series';
+import { getPublishedPosts } from '../lib/posts';
+import MoreLink from './MoreLink.astro';
+import PostThumb from './PostThumb.astro';
+import SeriesIcon from './SeriesIcon.astro';
+
+interface Props {
+	id: string;
+}
+const { id } = Astro.props;
+const posts = await getPublishedPosts();
+const at = posts.findIndex((p) => p.id === id);
+const current = posts[at];
+const older = current ? posts[at + 1] : undefined;
+const newer = current && at > 0 ? posts[at - 1] : undefined;
+const s = current?.data.series ? SERIES[current.data.series] : undefined;
+const siblings = s ? posts.filter((p) => p.data.series === s.id) : [];
+---
+
+{
+	current && (
+		<div class="postnav">
+			<nav class="pn" aria-label="上一篇、下一篇">
+				{older ? (
+					<a class="box prev" href={`/blog/${older.id}/`}>
+						<PostThumb icon={older.data.icon} series={older.data.series} />
+						<span>
+							<small>← 上一篇</small>
+							<span class="t">{older.data.title}</span>
+						</span>
+					</a>
+				) : (
+					<div class="box none prev">
+						<small>← 上一篇</small>
+						<span>這是第一篇，更早的在連載裡。</span>
+						<MoreLink href="/series/">看鐵人賽連載</MoreLink>
+					</div>
+				)}
+				{newer ? (
+					<a class="box next" href={`/blog/${newer.id}/`}>
+						<PostThumb icon={newer.data.icon} series={newer.data.series} />
+						<span>
+							<small>下一篇 →</small>
+							<span class="t">{newer.data.title}</span>
+						</span>
+					</a>
+				) : (
+					<div class="box none next">
+						<small>下一篇 →</small>
+						<span>你讀的是最新一篇。</span>
+						<MoreLink href="/blog/">看全部文章</MoreLink>
+					</div>
+				)}
+			</nav>
+			{s && (
+				<section class="sib" aria-labelledby="sib-h">
+					<div class="hd">
+						<h2 id="sib-h">
+							<SeriesIcon icon={s.icon} size={26} />
+							同系列：{s.name}
+						</h2>
+						{siblings.length > 1 && <MoreLink href={`/blog/?series=${s.id}`}>全部 {siblings.length} 篇</MoreLink>}
+					</div>
+					<ul>
+						{siblings.map((p) => (
+							<li>
+								{p.id === current.id ? (
+									<div class="row here" aria-current="page">
+										<PostThumb icon={p.data.icon} series={p.data.series} />
+										<span>
+											<span class="t">{p.data.title}</span>
+											<small>{siblings.length > 1 ? '正在讀這篇' : '正在讀這篇，這個系列目前只有它'}</small>
+										</span>
+									</div>
+								) : (
+									<a class="row" href={`/blog/${p.id}/`}>
+										<PostThumb icon={p.data.icon} series={p.data.series} />
+										<span>
+											<span class="t">{p.data.title}</span>
+										</span>
+									</a>
+								)}
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+		</div>
+	)
+}
+
+<style>
+	.postnav {
+		max-width: var(--measure);
+		margin-top: 1.8rem;
+	}
+	.pn {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+		margin-bottom: 28px;
+	}
+	@media (min-width: 700px) {
+		.pn {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	.box {
+		display: grid;
+		grid-template-columns: 56px minmax(0, 1fr);
+		gap: 12px;
+		align-items: center;
+		min-height: 82px;
+		padding: 12px;
+		border: 1px solid var(--line);
+		border-radius: 16px;
+		background: var(--card);
+		line-height: 1.6;
+	}
+	a.box:hover {
+		text-decoration: none;
+		border-color: var(--acc);
+	}
+	.box.none {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+		align-content: center;
+		justify-items: start;
+		padding: 12px 16px;
+		border: 1.5px dashed var(--nav-line);
+		background: none;
+		font-size: 15px;
+	}
+	small {
+		display: block;
+		font-size: 14px;
+		color: var(--soft);
+	}
+	.t {
+		display: block;
+		font-family: var(--disp);
+		font-weight: 700;
+		font-size: 16px;
+		line-height: 1.45;
+	}
+	a:hover .t {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 4px;
+	}
+	.sib {
+		padding: 14px 16px 6px;
+		border-radius: 16px;
+		background: var(--tag);
+	}
+	.hd {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 12px;
+	}
+	.hd h2 {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		margin: 0;
+		font-size: 18px;
+	}
+	.sib ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.sib li {
+		margin: 0;
+	}
+	.row {
+		display: grid;
+		grid-template-columns: 40px minmax(0, 1fr);
+		gap: 12px;
+		align-items: center;
+		min-height: 60px;
+		padding: 10px 0;
+		border-top: 1px solid var(--nav-line);
+		line-height: 1.6;
+	}
+	a.row:hover {
+		text-decoration: none;
+	}
+	.row :global(.thumb) {
+		border-radius: 9px;
+	}
+</style>
