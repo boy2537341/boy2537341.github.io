@@ -1,0 +1,51 @@
+---
+// 〈三萬張家庭照片〉的四張示意圖：把 SVG 直接嵌進頁面（做法同 OverviewFigure.astro）。
+// 圖裡的底色、文字、框線寫的是全站配色變數（var(--bg, 備用色) 這種），嵌進頁面才讀得到，
+// 紙張、豆沙綠、夜間三種閱讀模式下跟著換色；用一般圖片語法變數讀不到，夜間會是一大塊米色。
+// 相簿封面與小圖示刻意固定顏色，像照片縮圖，不跟著換。替代文字在各 SVG 的 aria-label。
+import compare from '../content/blog/nas-family-photos-ai/compare.svg?raw';
+import flow from '../content/blog/nas-family-photos-ai/flow.svg?raw';
+import albums from '../content/blog/nas-family-photos-ai/albums.svg?raw';
+import tags from '../content/blog/nas-family-photos-ai/tags.svg?raw';
+
+const FIGS = { compare, flow, albums, tags };
+interface Props {
+	name: keyof typeof FIGS;
+	caption: string;
+}
+const { name, caption } = Astro.props;
+const svg = FIGS[name];
+if (!svg) throw new Error(`PhotoStoryFigure：沒有這張圖「${name}」`);
+// 嵌進頁面的 SVG 等同頁面的一部分：只收純圖形，出現腳本、樣式、連結或事件屬性就讓建置失敗。
+if (/<script|<style|<metadata|<foreignObject|\son[a-z]+=|href=/i.test(svg)) {
+	throw new Error(`PhotoStoryFigure：${name}.svg 含有不該嵌進頁面的內容`);
+}
+if (!/role="img"/.test(svg) || !/aria-label="[^"]{10,}"/.test(svg)) {
+	throw new Error(`PhotoStoryFigure：${name}.svg 少了替代文字（role="img" 與 aria-label）`);
+}
+---
+
+<figure class="photo-story-figure">
+	<div class="photo-story-in">
+		<Fragment set:html={svg} />
+		<figcaption>{caption}</figcaption>
+	</div>
+</figure>
+
+<style is:global>
+	/* 文章欄會把直接子元素的寬度設成行寬，所以限寬做在裡面那層：圖是手機比例，桌機上不放到滿欄 */
+	.photo-story-in {
+		max-width: 460px;
+		margin: 0 auto;
+	}
+	.photo-story-figure svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 16px;
+		border: 1px solid var(--line);
+	}
+	.photo-story-figure figcaption {
+		text-align: center;
+	}
+</style>
