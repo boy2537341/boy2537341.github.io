@@ -2,17 +2,18 @@
 // 圖是家裡的小朋友畫的，只做「取下來、擺好」，不改筆跡。
 // 欄位：
 //   id        唯一識別；<Mascot character="id"> 用它挑角色
-//   family    家族（crayon 蠟筆家、glitter 亮粉家、whiteboard 白板上的朋友、bunny 素描本上的兔子、recent 新來的朋友：彩色筆與手寫板）
+//   family    家族（crayon 蠟筆家、glitter 亮粉家、whiteboard 白板上的朋友、bunny 素描本上的兔子、recent 新來的朋友：彩色筆與手寫板、sketch* 三區：速寫本新畫裡取下來的）
 //   src/w/h   圖檔路徑與圖檔本身的像素寬高（要與實際檔案相符，tests/mascot-data.test.mjs 會核對）
 //   night     夜間版圖檔（只把近黑筆跡換成暖淺色；沒有就不放 night 欄＝夜間也用原圖）
 //   origin    kid＝家裡小朋友的原作；imitation＝照她的畫法另外畫的（不是原作）
 //   anim      點了播哪一種分格動畫：go 跳、nod 點頭、hi 揮手、duck 躲下去
+//   from      從哪一張新畫取下來的（HOME_GALLERY.more 的 src）；角色頁在圖說下標「出自《…》」
 //   caption   「小畫家的角色」頁上圖下面那一行小字（也是那一頁按鈕的朗讀名稱）；沒有就不上那一頁
 //   label     替代文字／按鈕朗讀文字：描述外觀，不寫人名
 //   kind      在首頁那張畫裡的行為（只有有 scenePos 的角色用得到）：fig 可點、點了跳一下（預設）；still 不互動；bal 氣球，有人被點時晃
 //   person    kind=fig 且是人：放著不動時的隨機扭一下只會選到 person
 //   scenePos  在首頁那張畫裡的位置（百分比，相對整張畫）；沒有就不在首頁那張畫裡。陣列順序＝由下往上疊的順序
-export type Family = 'crayon' | 'glitter' | 'whiteboard' | 'bunny' | 'recent';
+export type Family = 'crayon' | 'glitter' | 'whiteboard' | 'bunny' | 'recent' | 'sketchbig' | 'sketchpeople' | 'sketchsmall';
 export type Origin = 'kid' | 'imitation';
 export type Anim = 'go' | 'nod' | 'hi' | 'duck';
 export type LayerKind = 'still' | 'fig' | 'bal';
@@ -30,6 +31,8 @@ export interface Mascot {
 	label: string;
 	/** 角色頁的圖說 */
 	caption?: string;
+	/** 出自哪一張新畫（/art/NN.webp） */
+	from?: string;
 	/** 夜間版圖檔（同尺寸） */
 	night?: string;
 	origin?: Origin;
@@ -39,7 +42,7 @@ export interface Mascot {
 	scenePos?: ScenePos;
 }
 
-export const FAMILIES: readonly Family[] = ['crayon', 'glitter', 'whiteboard', 'bunny', 'recent'];
+export const FAMILIES: readonly Family[] = ['crayon', 'glitter', 'whiteboard', 'bunny', 'recent', 'sketchbig', 'sketchpeople', 'sketchsmall'];
 export const ORIGINS: readonly Origin[] = ['kid', 'imitation'];
 /** 沒指定角色時用的預設角色（揮手的人） */
 export const DEFAULT_CHARACTER = 'wave';
@@ -80,6 +83,31 @@ export const MASCOTS: Mascot[] = [
 	{ id: 'k1', family: 'recent', origin: 'kid', src: '/mascot/k1.webp', night: '/mascot/night/k1.webp', w: 575, h: 620, label: '頭髮一根根豎起來的綠色大臉', caption: '刺蝟頭' },
 	{ id: 'k3', family: 'recent', origin: 'kid', src: '/mascot/k3.webp', night: '/mascot/night/k3.webp', w: 277, h: 680, label: '肚子裡還有一張臉的人', caption: '肚子裡有一張臉' },
 	{ id: 'k4', family: 'recent', origin: 'kid', src: '/mascot/k4.webp', night: '/mascot/night/k4.webp', w: 388, h: 464, label: '黑頭髮、戴黃綠色眼鏡、穿藍裙子的人', caption: '戴眼鏡的人' },
+	// 速寫本新畫裡取下來的（只裁切、去紙底，沒改筆跡）。名字是暫定的，要她或爸爸改
+	{ id: 's01', family: 'sketchbig', origin: 'kid', src: '/mascot/s01.webp', night: '/mascot/night/s01.webp', w: 536, h: 560, label: '格子背殼、橘色的小烏龜', caption: '橘色小烏龜', from: '/art/09.webp' },
+	{ id: 's02', family: 'sketchbig', origin: 'kid', src: '/mascot/s02.webp', night: '/mascot/night/s02.webp', w: 468, h: 620, label: '背上畫滿格子的大烏龜', caption: '格子大烏龜', from: '/art/10.webp' },
+	{ id: 's03', family: 'sketchbig', origin: 'kid', src: '/mascot/s03.webp', night: '/mascot/night/s03.webp', w: 682, h: 469, label: '一圈花邊的朋友挨著橘色笑臉', caption: '花邊朋友和笑臉', from: '/art/12.webp' },
+	{ id: 's12', family: 'sketchbig', origin: 'kid', src: '/mascot/s12.webp', night: '/mascot/night/s12.webp', w: 557, h: 441, label: '七種顏色的彩虹', caption: '彩虹', from: '/art/03.webp' },
+	{ id: 's18', family: 'sketchbig', origin: 'kid', src: '/mascot/s18.webp', night: '/mascot/night/s18.webp', w: 582, h: 543, label: '圍著紫色圍巾的粉紅色雪人', caption: '圍圍巾的雪人', from: '/art/07.webp' },
+	{ id: 's15', family: 'sketchpeople', origin: 'kid', src: '/mascot/s15.webp', night: '/mascot/night/s15.webp', w: 396, h: 500, label: '方臉、黃衣服、紅耳朵的人', caption: '方臉的人', from: '/art/13.webp' },
+	{ id: 's13', family: 'sketchpeople', origin: 'kid', src: '/mascot/s13.webp', night: '/mascot/night/s13.webp', w: 511, h: 361, label: '手牽手的三個人', caption: '手牽手的三個人', from: '/art/03.webp' },
+	{ id: 's14', family: 'sketchpeople', origin: 'kid', src: '/mascot/s14.webp', night: '/mascot/night/s14.webp', w: 369, h: 368, label: '紫色的、牽著一條長線的人', caption: '拖著長線的人', from: '/art/06.webp' },
+	{ id: 's04', family: 'sketchpeople', origin: 'kid', src: '/mascot/s04.webp', night: '/mascot/night/s04.webp', w: 322, h: 327, label: '大耳朵、細手細腳的朋友', caption: '大耳朵朋友', from: '/art/04.webp' },
+	{ id: 's07', family: 'sketchpeople', origin: 'kid', src: '/mascot/s07.webp', night: '/mascot/night/s07.webp', w: 743, h: 292, label: '手牽手排成一排的企鵝', caption: '手牽手的企鵝', from: '/art/08.webp' },
+	{ id: 's06', family: 'sketchpeople', origin: 'kid', src: '/mascot/s06.webp', night: '/mascot/night/s06.webp', w: 323, h: 274, label: '坐在咖啡色窩裡的小寶寶', caption: '窩裡的小寶寶', from: '/art/04.webp' },
+	{ id: 's05', family: 'sketchsmall', origin: 'kid', src: '/mascot/s05.webp', night: '/mascot/night/s05.webp', w: 199, h: 186, label: '大耳朵的小朋友', caption: '大耳朵小朋友', from: '/art/04.webp' },
+	{ id: 's08', family: 'sketchsmall', origin: 'kid', src: '/mascot/s08.webp', night: '/mascot/night/s08.webp', w: 155, h: 242, label: '頭上插著葉子的紫色朋友', caption: '葉子頭', from: '/art/02.webp' },
+	{ id: 's09', family: 'sketchsmall', origin: 'kid', src: '/mascot/s09.webp', night: '/mascot/night/s09.webp', w: 158, h: 165, label: '翹著尾巴的紫色朋友', caption: '翹尾巴的朋友', from: '/art/02.webp' },
+	{ id: 's10', family: 'sketchsmall', origin: 'kid', src: '/mascot/s10.webp', night: '/mascot/night/s10.webp', w: 162, h: 152, label: '張開雙手笑著的紫色小人', caption: '張開手的笑臉', from: '/art/02.webp' },
+	{ id: 's11', family: 'sketchsmall', origin: 'kid', src: '/mascot/s11.webp', night: '/mascot/night/s11.webp', w: 128, h: 157, label: '舉著手的紫色小人', caption: '舉手的小人', from: '/art/02.webp' },
+	{ id: 's16', family: 'sketchsmall', origin: 'kid', src: '/mascot/s16.webp', night: '/mascot/night/s16.webp', w: 149, h: 196, label: '頭髮亂亂的小人', caption: '長腿的小人', from: '/art/13.webp' },
+	{ id: 's17', family: 'sketchsmall', origin: 'kid', src: '/mascot/s17.webp', night: '/mascot/night/s17.webp', w: 197, h: 159, label: '黃色的太陽', caption: '太陽', from: '/art/13.webp' },
+	{ id: 's19', family: 'sketchsmall', origin: 'kid', src: '/mascot/s19.webp', night: '/mascot/night/s19.webp', w: 211, h: 232, label: '瞇眼笑、張開手的蛋形朋友', caption: '招手的蛋蛋', from: '/art/07.webp' },
+	{ id: 's20', family: 'sketchsmall', origin: 'kid', src: '/mascot/s20.webp', night: '/mascot/night/s20.webp', w: 255, h: 238, label: '哈哈笑的蛋形朋友', caption: '哈哈笑的蛋蛋', from: '/art/07.webp' },
+	{ id: 's21', family: 'sketchsmall', origin: 'kid', src: '/mascot/s21.webp', night: '/mascot/night/s21.webp', w: 209, h: 175, label: '圓滾滾笑咪咪的朋友', caption: '圓滾滾', from: '/art/07.webp' },
+	{ id: 's22', family: 'sketchsmall', origin: 'kid', src: '/mascot/s22.webp', night: '/mascot/night/s22.webp', w: 177, h: 142, label: '有觸角和捲捲殼的蝸牛', caption: '捲捲蝸牛', from: '/art/07.webp' },
+	{ id: 's23', family: 'sketchsmall', origin: 'kid', src: '/mascot/s23.webp', night: '/mascot/night/s23.webp', w: 98, h: 180, label: '嘴角往下的豆子朋友', caption: '嘟嘴的豆豆', from: '/art/07.webp' },
+	{ id: 's24', family: 'sketchsmall', origin: 'kid', src: '/mascot/s24.webp', night: '/mascot/night/s24.webp', w: 154, h: 138, label: '紅色、下面有很多毛的朋友', caption: '紅色毛毛', from: '/art/01.webp' },
 	// 照她的畫法另外畫的（不是原作）
 	{ id: 'p1', family: 'glitter', origin: 'imitation', src: '/mascot/p1.webp', night: '/mascot/night/p1.webp', w: 486, h: 400, label: '珍珠', anim: 'hi' },
 	{ id: 'p2', family: 'glitter', origin: 'imitation', src: '/mascot/p2.webp', night: '/mascot/night/p2.webp', w: 471, h: 400, label: '嚇一跳的珍珠' },
@@ -144,6 +172,9 @@ export const GALLERY: GallerySection[] = [
 	{ id: 'whiteboard', title: '白板上的朋友', blurb: '在白板上畫的。', ids: ['w1', 'w2', 'w3', 'w5'] },
 	{ id: 'bunny', title: '兔子們', blurb: '素描本上的三隻兔子。', ids: ['r1', 'r2', 'r3'] },
 	{ id: 'recent', title: '新來的朋友', blurb: '最近畫的：兩位用彩色筆，一位畫在手寫板上。', ids: ['k1', 'k3', 'k4'] },
+	{ id: 'sketchbig', title: '速寫本：大大的朋友', blurb: '從新畫裡取下來的，名字是暫定的。', ids: ['s01', 's02', 's03', 's12', 's18'] },
+	{ id: 'sketchpeople', title: '速寫本：手牽手的朋友', blurb: '同一批新畫裡的人和朋友。', ids: ['s15', 's13', 's14', 's04', 's07', 's06'] },
+	{ id: 'sketchsmall', title: '速寫本：小小的朋友', blurb: '新畫裡個子小小的那些。', ids: ['s05', 's08', 's09', 's10', 's11', 's16', 's17', 's19', 's20', 's21', 's22', 's23', 's24'] },
 	{ id: 'scene', title: '她的一張畫', blurb: '整張畫原樣放在這裡：雲、草、房子、氣球和人。', scene: true },
 ];
 /** 頁尾小字：不是她畫的那兩位，旁邊放小圖（明顯比上面的原作小） */

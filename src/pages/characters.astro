@@ -3,7 +3,7 @@
 // 分區與角色全由 src/data/mascots.ts 的 GALLERY／GALLERY_NOTE 決定；互動共用 src/scripts/kid.ts（點了才動，這一頁沒有任何自動動作）。
 import Fig from '../components/Fig.astro';
 import MascotScene from '../components/MascotScene.astro';
-import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, getMascot, sectionScale } from '../data/mascots';
+import { HOME_GALLERY, GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, getMascot, sectionScale } from '../data/mascots';
 import Page from '../layouts/Page.astro';
 
 const sections = GALLERY.map((s, i) => {
@@ -15,7 +15,8 @@ const sections = GALLERY.map((s, i) => {
 		first: i === 0,
 		figs: ids.map((id) => {
 			const m = getMascot(id);
-			return { id, caption: m.caption ?? m.label, h: Math.round(m.h * kd), hm: Math.round(m.h * kp) };
+			const from = HOME_GALLERY.more.find((w) => w.src === m.from)?.name;
+			return { id, from, caption: m.caption ?? m.label, h: Math.round(m.h * kd), hm: Math.round(m.h * kp) };
 		}),
 	};
 });
@@ -43,6 +44,7 @@ const note = GALLERY_NOTE.ids.map((id) => ({ id, h: GALLERY_NOTE.h, hm: GALLERY_
 										<Fig id={f.id} h={f.h} hm={f.hm} foot={-2} label={f.caption} eager={s.first} />
 									</div>
 									<span class="cap">{f.caption}</span>
+{f.from && <span class="from">出自《{f.from}》</span>}
 								</li>
 							))}
 						</ul>
@@ -113,6 +115,12 @@ const note = GALLERY_NOTE.ids.map((id) => ({ id, h: GALLERY_NOTE.h, hm: GALLERY_
 		line-height: 1.4;
 		color: var(--soft);
 		text-align: center;
+	}
+	.from {
+		font-size: 0.75rem;
+		line-height: 1.4;
+		color: var(--soft);
+		white-space: nowrap;
 	}
 	.scene {
 		max-width: 760px;

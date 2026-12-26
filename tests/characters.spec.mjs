@@ -13,14 +13,14 @@ const SECTIONS = GALLERY.filter((s) => s.ids);
 const CAP = (id) => getMascot(id).caption;
 const sceneGo = (page) => page.evaluate(() => document.querySelectorAll('[data-kid-scene] .go').length);
 
-test('頁面存在：標題、開頭一句、五個分區（小標與一句話照資料、順序固定）', async ({ page }) => {
+test('頁面存在：標題、開頭一句、八個角色分區加整張畫（小標與一句話照資料、順序固定）', async ({ page }) => {
 	const res = await page.goto(PATH);
 	expect(res.status()).toBe(200);
 	await expect(page).toHaveTitle(/小畫家的角色/);
 	await expect(page.locator('h1')).toHaveText('小畫家的角色');
 	await expect(page.locator('.lead')).toHaveText(GALLERY_INTRO);
 	expect(GALLERY_INTRO).toBe('這些角色都是家裡的小朋友畫的。點一下，他們會動。');
-	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '她的一張畫']);
+	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '速寫本：大大的朋友', '速寫本：手牽手的朋友', '速寫本：小小的朋友', '她的一張畫']);
 	expect(await page.locator('.grp .blurb').allTextContents()).toEqual(GALLERY.map((s) => s.blurb));
 });
 
@@ -121,7 +121,8 @@ for (const m of MODES) {
 		await page.addInitScript((m) => localStorage.setItem('readmode', m), m);
 		await page.goto(PATH);
 		await page.evaluate(() => document.querySelectorAll('img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }));
-		await page.waitForTimeout(800);
+		// 角色變多了，固定等 800ms 偶爾不夠：等顯示中的圖都載完再量（載不到的 complete 也是 true，下面的 ok 照樣抓得到）
+		await page.waitForFunction(() => [...document.querySelectorAll('.kfig img')].filter((i) => i.getClientRects().length).every((i) => i.complete));
 		const r = await page.evaluate(() => [...document.querySelectorAll('.kfig img')].filter((i) => i.getClientRects().length).map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, f: getComputedStyle(i).filter })));
 		expect(r.length).toBe(SECTIONS.reduce((a, s) => a + s.ids.length, 0) + 2);
 		for (const i of r) {
@@ -221,6 +222,20 @@ test('入口：首頁作品區下面有文字連結（桌機與手機都在、�
 	await page.goto('/');
 	await page.locator('footer .credit a').click();
 	await expect(page).toHaveURL(/\/characters\/$/);
+});
+
+test('新角色標出自哪張畫；首頁新畫區下面的連結連到角色頁的速寫本那一區', async ({ page }) => {
+	await page.goto(PATH);
+	await expect(page.locator('.cell', { has: page.locator('[data-mascot="s01"]') }).locator('.from')).toHaveText('出自《烏龜》');
+	expect(await page.locator('.from').count()).toBe(24);
+	for (const vw of [1280, 390]) {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto('/');
+		const a = page.getByRole('link', { name: '看新畫裡走出來的角色 →' });
+		expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
+		await a.click();
+		await expect(page).toHaveURL(/\/characters\/#h-sketchbig$/);
+	}
 });
 
 test('進 sitemap', async () => {
