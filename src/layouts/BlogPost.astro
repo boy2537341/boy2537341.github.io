@@ -21,7 +21,7 @@ type Props = CollectionEntry<'blog'>['data'] & {
 	ogArticleId?: string;
 };
 
-const { title, description, pubDate, updatedDate, heroImage, tags, conclusion, afterthought, series, summary, toc = [], readMinutes, ogArticleId } = Astro.props;
+const { title, description, pubDate, updatedDate, heroImage, shareImage, tags, conclusion, afterthought, series, summary, toc = [], readMinutes, ogArticleId } = Astro.props;
 const s = series ? SERIES[series] : undefined;
 ---
 
@@ -33,6 +33,7 @@ const s = series ? SERIES[series] : undefined;
 			ogTitle={title}
 			description={description}
 			image={heroImage}
+			shareImage={shareImage}
 			publishedTime={pubDate}
 			modifiedTime={updatedDate}
 			summary={summary}

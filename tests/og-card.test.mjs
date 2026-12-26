@@ -96,6 +96,20 @@ test('選圖優先序：有 jpg／png 封面用封面；沒有且是文章用自
 	assert.equal(autoOgPath('x-y'), '/og/x-y.png');
 });
 
+test('選圖優先序：shareImage（jpg／png）蓋過封面與自動圖；格式不能用時往下退', () => {
+	const png = { format: 'png' };
+	assert.equal(pickOgKind({ share: png, hero: { format: 'jpg' }, articleId: 'a' }), 'share');
+	assert.equal(pickOgKind({ share: png, hero: undefined, articleId: 'a' }), 'share');
+	assert.equal(pickOgKind({ share: { format: 'webp' }, hero: png, articleId: 'a' }), 'hero');
+	assert.equal(pickOgKind({ share: { format: 'svg' }, hero: undefined, articleId: 'a' }), 'auto');
+});
+
+test('ogTargets：有可用 shareImage 的文章不產圖；沒填或格式不能用的照舊產', () => {
+	const post = (id, data) => ({ id, data: { title: `標題${id}`, draft: false, ...data } });
+	const out = ogTargets([post('none', {}), post('share', { shareImage: { format: 'png' } }), post('webp-share', { shareImage: { format: 'webp' } })]);
+	assert.deepEqual(out.map((t) => t.id), ['none', 'webp-share']);
+});
+
 test('ogTargets：草稿與有可用封面圖的文章不產圖', () => {
 	const post = (id, data) => ({ id, data: { title: `標題${id}`, ...data } });
 	const out = ogTargets([
