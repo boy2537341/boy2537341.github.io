@@ -1,0 +1,42 @@
+---
+// 〈額度變兩倍，我拿來壓測自己的 AI 系統〉的十張示意圖：把 SVG 直接嵌進頁面（做法同 PhotoStoryFigure.astro）。
+// 圖裡的顏色寫的是全站配色變數（var(--bg, 備用色) 這種）與 --fig-blue，嵌進頁面才讀得到，三種閱讀模式下跟著換色。
+// 每張圖有兩個版本：<name>.svg 給桌機，<name>-phone.svg 給 600px 以下，切換樣式在 global.css 的 .st-fig。
+// 替代文字在各 SVG 的 aria-label。
+const FILES = import.meta.glob<string>('../content/blog/ai-system-stress-test/*.svg', {
+	query: '?raw',
+	import: 'default',
+	eager: true,
+});
+
+interface Props {
+	name: string;
+	caption: string;
+	note?: string;
+}
+const { name, caption, note } = Astro.props;
+
+function load(file: string, cls: 'wd' | 'ph') {
+	const svg = FILES[`../content/blog/ai-system-stress-test/${file}.svg`];
+	if (!svg) throw new Error(`StressTestFigure：沒有這張圖「${name}」（缺 ${file}.svg）`);
+	// 嵌進頁面的 SVG 等同頁面的一部分：只收純圖形，出現腳本、樣式、連結或事件屬性就讓建置失敗。
+	if (/<script|<style|<metadata|<foreignObject|<image|\son[a-z]+=|href=/i.test(svg)) {
+		throw new Error(`StressTestFigure：${file}.svg 含有不該嵌進頁面的內容`);
+	}
+	if (!/role="img"/.test(svg) || !/aria-label="[^"]{10,}"/.test(svg)) {
+		throw new Error(`StressTestFigure：${file}.svg 少了替代文字（role="img" 與 aria-label）`);
+	}
+	return svg.replace('<svg ', `<svg class="${cls}" `);
+}
+const wide = load(name, 'wd');
+const phone = load(`${name}-phone`, 'ph');
+---
+
+<figure class="st-fig">
+	<Fragment set:html={wide} />
+	<Fragment set:html={phone} />
+	<figcaption>
+		{caption}
+		{note && <small>{note}</small>}
+	</figcaption>
+</figure>
