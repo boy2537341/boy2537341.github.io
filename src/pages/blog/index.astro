@@ -2,6 +2,7 @@
 import ConclusionMark from '../../components/ConclusionMark.astro';
 import { conclusionOf } from '../../lib/conclusion';
 import FormattedDate from '../../components/FormattedDate.astro';
+import LuckyPick from '../../components/LuckyPick.astro';
 import PostThumb from '../../components/PostThumb.astro';
 import { SERIES, SERIES_IDS, type SeriesId } from '../../data/series';
 import Page from '../../layouts/Page.astro';
@@ -21,6 +22,7 @@ const metaOf = (series: SeriesId | undefined, tags: string[]) => {
 
 <Page title="文章｜駱忠宇 Chung-Yu Luo" description="全部文章，新的在前。">
 	<h1>文章</h1>
+	<LuckyPick />
 	{
 		posts.length === 0 ? (
 			<p class="muted">第一批文章預計 2027 年 1 月底前上線。在那之前，可以先看<a href="/series/">鐵人賽 30 天連載</a>。</p>
