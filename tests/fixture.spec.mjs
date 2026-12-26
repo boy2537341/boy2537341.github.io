@@ -206,6 +206,15 @@ test('對不上代號的文章不標 lastmod（不標，而不是標錯）：slu
 	}
 });
 
+test('沒填 shareImage 的文章照舊用自動產的分享圖', () => {
+	for (const id of ['zz-as-plain', 'zz-as-both', 'zz-fixture-no-summary']) {
+		const html = readFileSync(join(OUT, 'blog', id, 'index.html'), 'utf8');
+		expect(html).toContain(`<meta property="og:image" content="${SITE}/og/${id}.png">`);
+		expect(ldOfOut(id).image).toBe(`${SITE}/og/${id}.png`);
+		expect(existsSync(join(OUT, 'og', `${id}.png`)), `${id} 有產圖`).toBe(true);
+	}
+});
+
 test('角色資料驅動：資料加一筆就渲染出來（首頁作品區、<Mascot character>），測完資料檔已還原', async ({ page }) => {
 	expect(readFileSync(DATA, 'utf8'), 'mascots.ts 要已還原').not.toContain('zz-fake');
 	await page.goto(`${base}/`);

@@ -1,6 +1,6 @@
 // 逐篇分享圖檢查（讀 dist/，不需要瀏覽器）：
 //   1. 文章頁的 og:image 若是自動產圖（/og/<代號>.png；代號＝文章頁網址 /blog/<代號>/ 的路徑，可含斜線與中文）→ 檔案在、是 PNG、1200×630，og:image:width／height／alt 對（alt＝文章標題）
-//   2. 文章有可用封面圖時不產自動圖（封面圖優先，現況沒有這種文章時以單元測試 tests/og-card.test.mjs 釘住選圖邏輯）
+//   2. 文章有可用分享圖（shareImage）或封面圖時不產自動圖；填了 shareImage 的文章，og:image／結構化資料指到那張圖（內容與原檔相同、1200×630），內文不顯示
 //   3. 非文章頁一律是全站預設圖
 //   4. 草稿不產圖、不出現在任何輸出；dist/og/ 底下的圖都對得到一篇已發布文章
 import { test, expect } from '@playwright/test';
@@ -75,6 +75,35 @@ for (const { file, path } of pages.filter((p) => !isArticle(p.file))) {
 	test(`非文章頁用預設圖 ${path}`, () => {
 		const html = readFileSync(file, 'utf8');
 		expect(og(html, 'og:image')).toBe(`${SITE}/og-default.png`);
+	});
+}
+
+// 原始碼端填了 shareImage 的文章（代號＝資料夾名）
+const shared = walk('src/content/blog')
+	.filter((f) => /[\\/]index\.mdx?$/.test(f))
+	.map((f) => ({ file: f.replace(/\\/g, '/'), share: readFileSync(f, 'utf8').match(/^---\r?\n[\s\S]*?^shareImage:\s*(\S+)[\s\S]*?^---/m)?.[1] }))
+	.filter((p) => p.share);
+
+test('至少有一篇填了 shareImage', () => {
+	expect(shared.length).toBeGreaterThan(0);
+});
+
+for (const { file, share } of shared) {
+	const id = file.split('/').at(-2);
+	test(`shareImage 用在分享、不顯示在內文 /blog/${id}/`, async () => {
+		const html = readFileSync(`dist/blog/${id}/index.html`, 'utf8');
+		const img = og(html, 'og:image');
+		expect(img.startsWith(`${SITE}/_astro/share.`), img).toBe(true);
+		const out = readFileSync(join('dist', new URL(img).pathname));
+		expect(out.equals(readFileSync(join(file, '..', share))), '輸出的圖與原檔一個位元組都不差').toBe(true);
+		const m = await sharp(out).metadata();
+		expect([m.format, m.width, m.height]).toEqual(['png', 1200, 630]);
+		expect([og(html, 'og:image:width'), og(html, 'og:image:height')]).toEqual(['1200', '630']);
+		expect(og(html, 'og:image:alt')).toBe(og(html, 'og:title'));
+		expect(html).toContain(`"image":"${img}"`);
+		const body = html.slice(html.indexOf('<body'));
+		expect(body.replace(/<script type="application\/ld\+json">[^<]*<\/script>/, ''), '內文沒有這張圖').not.toContain('/_astro/share.');
+		expect(existsSync(`dist/og/${id}.png`)).toBe(false);
 	});
 }
 
