@@ -1,0 +1,129 @@
+---
+// 「她的一張畫」的輪播（/characters/）：第一張是會動的整張畫（MascotScene），後面接 HOME_GALLERY.more 的整幅畫紙照片。
+// 底層是可以左右滑的捲動列（scroll-snap），沒有 JS 也看得到每一張；按鈕、鍵盤、自動播放由下面的 script 加上。
+// 自動播放：看得到這一區才走、滑鼠停在上面或鍵盤焦點在畫上就等一下、自己翻過或按暫停就停；減少動態時不播也不顯示播放鈕。
+import { HOME_GALLERY, HOME_SCENE } from '../data/mascots';
+import MascotScene from './MascotScene.astro';
+const works = HOME_GALLERY.more;
+const total = works.length + 1;
+---
+
+<div class="art" data-art-carousel role="region" aria-roledescription="輪播" aria-label="她的畫">
+	<div class="track" data-track tabindex="0" role="group" aria-label="整幅的畫，可用左右鍵翻">
+		<div class="slide" role="group" aria-roledescription="一張畫" aria-label={`第 1 張，共 ${total} 張`}>
+			<MascotScene />
+		</div>
+		{
+			works.map((w, i) => (
+				<figure class="slide" role="group" aria-roledescription="一張畫" aria-label={`第 ${i + 2} 張，共 ${total} 張`}>
+					<div class="sheet" style={`aspect-ratio:${HOME_SCENE.aspect}`}>
+						<img src={w.src} width={w.w} height={w.h} alt={`${w.name}，${w.medium}`} loading="lazy" decoding="async" draggable="false" />
+					</div>
+					<figcaption>
+						《{w.name}》{w.medium}
+					</figcaption>
+				</figure>
+			))
+		}
+	</div>
+	<div class="bar" data-bar hidden>
+		<button type="button" data-prev aria-label="上一張">←</button>
+		<span class="count" data-count aria-live="off">1／{total}</span>
+		<button type="button" data-next aria-label="下一張">→</button>
+		<button type="button" class="play" data-play>暫停</button>
+	</div>
+</div>
+<script>
+	import '../scripts/art-carousel.ts';
+</script>
+<style>
+	.track {
+		display: flex;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+	.track::-webkit-scrollbar {
+		display: none;
+	}
+	.track:focus-visible {
+		outline: 3px solid var(--ink);
+		outline-offset: 3px;
+		border-radius: 6px;
+	}
+	.slide {
+		flex: 0 0 100%;
+		min-width: 0;
+		margin: 0;
+		/* 整張畫的卡片有陰影，留一點邊才不會被捲動列切掉 */
+		padding: 0 6px 18px;
+		box-sizing: border-box;
+		scroll-snap-align: start;
+		scroll-snap-stop: always;
+	}
+	.sheet {
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		overflow: hidden;
+		background: #f6f1e8;
+		border: 1.5px solid #3a2f28;
+		border-radius: 6px;
+		box-shadow: 0 6px 18px #0004;
+	}
+	:global(:root[data-read='night']) .sheet {
+		background: #d8cfbc;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-read])) .sheet {
+			background: #d8cfbc;
+		}
+	}
+	.sheet img {
+		width: 100%;
+		height: 100%;
+		min-height: 0;
+		object-fit: contain;
+	}
+	figcaption {
+		margin-top: 8px;
+		font-size: 14px;
+		color: var(--soft);
+		text-align: center;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+	}
+	.bar[hidden],
+	.bar [hidden] {
+		display: none;
+	}
+	.bar button {
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 12px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: none;
+		color: var(--ink);
+		font: inherit;
+		cursor: pointer;
+	}
+	.bar button:focus-visible {
+		outline: 3px solid var(--ink);
+		outline-offset: 2px;
+	}
+	.count {
+		min-width: 4em;
+		color: var(--soft);
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+	.play {
+		min-width: 6.5em !important;
+	}
+</style>
