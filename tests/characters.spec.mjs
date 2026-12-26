@@ -4,7 +4,7 @@
 // 「不該動」一律立刻量（動作紀錄），不用會自動重試到動畫播完才過的斷言。
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, getMascot } from '../src/data/mascots.ts';
+import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, HOME_GALLERY, getMascot } from '../src/data/mascots.ts';
 import { freeze, hitRect, log, logInit, overlap, setMode, spy } from './helpers/mascot.mjs';
 
 const PATH = '/characters/';
@@ -13,14 +13,14 @@ const SECTIONS = GALLERY.filter((s) => s.ids);
 const CAP = (id) => getMascot(id).caption;
 const sceneGo = (page) => page.evaluate(() => document.querySelectorAll('[data-kid-scene] .go').length);
 
-test('頁面存在：標題、開頭一句、八個角色分區加整張畫（小標與一句話照資料、順序固定）', async ({ page }) => {
+test('頁面存在：標題、開頭一句、七個角色分區加整張畫（小標與一句話照資料、順序固定）', async ({ page }) => {
 	const res = await page.goto(PATH);
 	expect(res.status()).toBe(200);
 	await expect(page).toHaveTitle(/小畫家的角色/);
 	await expect(page.locator('h1')).toHaveText('小畫家的角色');
 	await expect(page.locator('.lead')).toHaveText(GALLERY_INTRO);
 	expect(GALLERY_INTRO).toBe('這些角色都是家裡的小朋友畫的。點一下，他們會動。');
-	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '速寫本：大大的朋友', '速寫本：手牽手的朋友', '速寫本：小小的朋友', '她的一張畫']);
+	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '企鵝和雪人', '小動物們', '她的一張畫']);
 	expect(await page.locator('.grp .blurb').allTextContents()).toEqual(GALLERY.map((s) => s.blurb));
 });
 
@@ -224,7 +224,7 @@ test('入口：首頁作品區下面有文字連結（桌機與手機都在、�
 	await expect(page).toHaveURL(/\/characters\/$/);
 });
 
-test('新角色標出自哪張畫；首頁新畫區下面的連結連到角色頁的速寫本那一區', async ({ page }) => {
+test('新角色標出自哪張畫；首頁新畫區下面的連結連到角色頁的「企鵝和雪人」', async ({ page }) => {
 	await page.goto(PATH);
 	await expect(page.locator('.cell', { has: page.locator('[data-mascot="s01"]') }).locator('.from')).toHaveText('出自《烏龜》');
 	expect(await page.locator('.from').count()).toBe(24);
@@ -234,8 +234,91 @@ test('新角色標出自哪張畫；首頁新畫區下面的連結連到角色�
 		const a = page.getByRole('link', { name: '看新畫裡走出來的角色 →' });
 		expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
 		await a.click();
-		await expect(page).toHaveURL(/\/characters\/#h-sketchbig$/);
+		await expect(page).toHaveURL(/\/characters\/#h-penguin$/);
 	}
+});
+
+// 輪播：第一張是會動的整張畫，後面 16 張整幅
+const car = (page) => page.locator('[data-art-carousel]');
+const at = (page) => car(page).locator('[data-track]').evaluate((t) => t.scrollLeft / t.clientWidth);
+
+for (const vw of [1280, 390, 320]) {
+	test(`輪播 ${vw}：17 張都有替代文字、上一張／下一張頭尾相接、按鈕 ≥44px、頁面不橫向捲動`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto(PATH);
+		const c = car(page);
+		await expect(c.locator('.slide')).toHaveCount(17);
+		expect(await c.locator('.sheet img').evaluateAll((els) => els.map((i) => i.getAttribute('alt')))).toEqual(HOME_GALLERY.more.map((w) => `${w.name}，${w.medium}`));
+		for (const b of await c.locator('[data-bar] button').all()) {
+			const r = await b.boundingBox();
+			expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
+			expect(r.x + r.width).toBeLessThanOrEqual(vw);
+		}
+		await c.getByRole('button', { name: '下一張' }).click();
+		await expect(c.locator('[data-count]')).toHaveText('2／17');
+		await expect.poll(() => at(page)).toBeCloseTo(1, 1);
+		await expect.poll(() => c.locator('.sheet img').first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+		await c.getByRole('button', { name: '上一張' }).click();
+		await expect.poll(() => at(page)).toBeCloseTo(0, 1);
+		await c.getByRole('button', { name: '上一張' }).click();
+		await expect(c.locator('[data-count]')).toHaveText('17／17');
+		await expect.poll(() => at(page)).toBeCloseTo(16, 1);
+		await c.getByRole('button', { name: '下一張' }).click();
+		await expect.poll(() => at(page)).toBeCloseTo(0, 1);
+		const o = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+		expect(o[0]).toBeLessThanOrEqual(o[1]);
+	});
+}
+
+test('輪播鍵盤：左右鍵換張、End 到最後、Home 回第一張', async ({ page }) => {
+	await page.goto(PATH);
+	const count = car(page).locator('[data-count]');
+	await car(page).locator('[data-track]').focus();
+	for (const [k, want] of [['ArrowRight', '2／17'], ['ArrowRight', '3／17'], ['ArrowLeft', '2／17'], ['End', '17／17'], ['Home', '1／17']]) {
+		await page.keyboard.press(k);
+		await expect(count, k).toHaveText(want);
+	}
+	await expect.poll(() => at(page)).toBeCloseTo(0, 1);
+});
+
+test('輪播自動播放：看得到才走、按暫停就停、再按繼續；自己翻過也停', async ({ page }) => {
+	await page.clock.install();
+	await page.goto(PATH);
+	const c = car(page);
+	const count = c.locator('[data-count]');
+	await page.clock.runFor(20000);
+	await expect(count, '還沒捲到就不換').toHaveText('1／17');
+	await c.scrollIntoViewIfNeeded();
+	await page.mouse.move(0, 0);
+	await page.waitForTimeout(300);
+	await page.clock.runFor(6500);
+	await expect(count).toHaveText('2／17');
+	await c.getByRole('button', { name: '暫停' }).click();
+	await page.clock.runFor(20000);
+	await expect(count, '暫停').toHaveText('2／17');
+	await c.getByRole('button', { name: '自動播放' }).click();
+	await page.clock.runFor(6500);
+	await expect(count, '繼續').toHaveText('3／17');
+	await c.getByRole('button', { name: '下一張' }).click();
+	await page.clock.runFor(20000);
+	await expect(count, '自己翻過就停').toHaveText('4／17');
+	await expect(c.getByRole('button', { name: '自動播放' })).toBeVisible();
+});
+
+test('輪播減少動態：不自動換、沒有播放鈕，但按鈕照樣能翻', async ({ browser }) => {
+	const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } });
+	const page = await ctx.newPage();
+	await page.clock.install();
+	await page.goto(PATH);
+	const c = car(page);
+	await c.scrollIntoViewIfNeeded();
+	await page.waitForTimeout(300);
+	await page.clock.runFor(30000);
+	await expect(c.locator('[data-count]')).toHaveText('1／17');
+	await expect(c.locator('[data-play]')).toBeHidden();
+	await c.getByRole('button', { name: '下一張' }).click();
+	expect(await at(page), '直接到位、不滑動').toBeCloseTo(1, 1);
+	await ctx.close();
 });
 
 test('進 sitemap', async () => {

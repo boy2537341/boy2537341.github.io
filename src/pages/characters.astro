@@ -1,8 +1,8 @@
 ---
 // 小畫家的角色（/characters/）：家裡的小朋友畫的所有角色。像把畫一張張貼在牆上：留白多、沒有卡片陰影或徽章。
-// 分區與角色全由 src/data/mascots.ts 的 GALLERY／GALLERY_NOTE 決定；互動共用 src/scripts/kid.ts（點了才動，這一頁沒有任何自動動作）。
+// 分區與角色全由 src/data/mascots.ts 的 GALLERY／GALLERY_NOTE 決定；互動共用 src/scripts/kid.ts（角色點了才動；會自己動的只有「她的一張畫」的輪播，可暫停、減少動態時不播）。
 import Fig from '../components/Fig.astro';
-import MascotScene from '../components/MascotScene.astro';
+import ArtCarousel from '../components/ArtCarousel.astro';
 import { HOME_GALLERY, GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, getMascot, sectionScale } from '../data/mascots';
 import Page from '../layouts/Page.astro';
 
@@ -34,17 +34,17 @@ const note = GALLERY_NOTE.ids.map((id) => ({ id, h: GALLERY_NOTE.h, hm: GALLERY_
 					<p class="blurb">{s.blurb}</p>
 					{s.scene ? (
 						<div class="scene">
-							<MascotScene />
+							<ArtCarousel />
 						</div>
 					) : (
 						<ul class="row">
 							{s.figs.map((f) => (
-								<li class="cell">
+								<li class:list={['cell', !f.from && s.figs.some((x) => x.from) && 'nofrom']}>
 									<div class="stand">
 										<Fig id={f.id} h={f.h} hm={f.hm} foot={-2} label={f.caption} eager={s.first} />
 									</div>
 									<span class="cap">{f.caption}</span>
-{f.from && <span class="from">出自《{f.from}》</span>}
+									{f.from && <span class="from">出自《{f.from}》</span>}
 								</li>
 							))}
 						</ul>
@@ -116,7 +116,12 @@ const note = GALLERY_NOTE.ids.map((id) => ({ id, h: GALLERY_NOTE.h, hm: GALLERY_
 		color: var(--soft);
 		text-align: center;
 	}
+	/* 同一區有人標出處時，沒標的留一行的高度，腳底才會對齊 */
+	.nofrom {
+		padding-bottom: 1.05rem;
+	}
 	.from {
+		height: 1.05rem;
 		font-size: 0.75rem;
 		line-height: 1.4;
 		color: var(--soft);
