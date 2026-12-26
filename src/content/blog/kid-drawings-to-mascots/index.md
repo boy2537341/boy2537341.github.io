@@ -4,7 +4,7 @@ description: 老婆說部落格可以多一點趣味，叫我做吉祥物。請 
 pubDate: 2026-12-24
 draft: false
 shareImage: ./share.png
-tags: [生活, 跟 AI 一起做]
+tags: [跟 AI 一起做]
 series: life
 icon: kid
 summary:
