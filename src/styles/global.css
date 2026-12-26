@@ -509,3 +509,33 @@ img.kn {
 		height: var(--hm, var(--h));
 	}
 }
+
+/* 圖專用藍、有橫直兩版的示意圖（.st-fig）、圖表下的小字註解、數字表與長文字表 */
+:root{--fig-blue:#2b6c9e}
+:root[data-read='green']{--fig-blue:#2f6a94}
+:root[data-read='night']{--fig-blue:#7db6de}
+/* 沒有 JavaScript、跟系統深色走夜間時（同上面配色變數的做法） */
+@media (prefers-color-scheme:dark){:root:not([data-read]){--fig-blue:#7db6de}}
+/* 示意圖：桌機用橫式，手機換直式，字才不會縮得太小 */
+.st-fig svg{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:16px}
+.st-fig .ph{display:none}
+@media (max-width:600px){.st-fig .wd{display:none}.st-fig .ph{display:block;max-width:420px;margin:0 auto}}
+.st-fig figcaption{text-align:center}
+/* 小字註解：圖下面的註，和表格、段落後面的灰字 */
+.st-fig figcaption small,.note-s{display:block;font-family:var(--body);font-weight:400;font-size:14px;line-height:1.65;color:var(--soft)}
+.st-fig figcaption small{margin-top:4px;text-align:left}
+/* 表格 */
+.t-num,.t-text{margin:0 0 1.1em}
+.t-num td:not(:first-child){white-space:nowrap}
+.t-text :is(th,td){vertical-align:top}
+@media (min-width:601px){.t-text :is(th,td):nth-child(1){min-width:8.6em}.t-text :is(th,td):nth-child(2){min-width:10em}}
+/* 三欄長文字的表：手機上一列改成一塊，不然第三欄一行只剩七八個字 */
+@media (max-width:600px){
+.t-text :is(table,tbody,tr,td){display:block}
+.t-text thead{display:none}
+.t-text tr{padding:0.7rem 0;border-bottom:1px solid var(--line)}
+.t-text td{padding:0.1rem 0;border:0}
+.t-text td:nth-child(1){font-weight:700;font-size:1.05em}
+.t-text td:nth-child(2)::before{content:'能幫到什麼：';color:var(--soft)}
+.t-text td:nth-child(3)::before{content:'為什麼沒選：';color:var(--soft)}
+}
