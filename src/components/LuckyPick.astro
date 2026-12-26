@@ -1,0 +1,86 @@
+---
+// 「抽一篇舊的」：放在文章列表頁上方。從站內文章和鐵人賽連載一起抽；沒有 JavaScript 時按鈕不出現。
+import { IRONMAN } from '../data/ironman';
+import { getPublishedPosts } from '../lib/posts';
+
+const posts = await getPublishedPosts();
+const pool = [
+	...posts.map((p) => ({ label: '站內文章', title: p.data.title, url: `/blog/${p.id}/`, ext: false })),
+	...IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `鐵人賽 Day ${d.day}${d.bonus ? '（番外）' : ''}`, title: d.title, url: d.url, ext: true })),
+];
+---
+
+<div class="egg">
+	<button type="button" id="lucky" hidden>抽一篇舊的</button>
+	<p id="lucky-out" class="hand" aria-live="polite"></p>
+	<script type="application/json" id="lucky-pool" set:html={JSON.stringify(pool)} />
+</div>
+<script>
+	const btn = document.getElementById('lucky') as HTMLButtonElement | null;
+	const out = document.getElementById('lucky-out');
+	const raw = document.getElementById('lucky-pool')?.textContent || '[]';
+	const pool: { label: string; title: string; url: string; ext: boolean }[] = JSON.parse(raw);
+	if (btn && out && pool.length) {
+		btn.hidden = false;
+		let last = -1;
+		btn.addEventListener('click', () => {
+			let i = Math.floor(Math.random() * pool.length);
+			if (pool.length > 1 && i === last) i = (i + 1) % pool.length;
+			last = i;
+			const p = pool[i];
+			out.textContent = '';
+			const a = document.createElement('a');
+			a.href = p.url;
+			if (p.ext) {
+				a.target = '_blank';
+				a.rel = 'noopener';
+			}
+			a.textContent = `${p.label}：${p.title}`;
+			out.append('抽到 ', a);
+		});
+	}
+</script>
+<style>
+	.egg {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 1rem;
+		margin: 0 0 1.2rem;
+	}
+	#lucky {
+		min-height: 44px;
+		padding: 0 1.1rem;
+		border: 1.5px solid var(--line);
+		border-radius: 22px;
+		background: var(--card);
+		color: var(--ink);
+		font-family: var(--disp);
+		font-weight: 500;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+	#lucky[hidden] {
+		display: none;
+	}
+	#lucky:hover {
+		border-color: var(--acc);
+		color: var(--acc-text);
+	}
+	#lucky-out {
+		margin: 0;
+		font-size: 1.05rem;
+		line-height: 1.5;
+		color: var(--ink);
+	}
+	#lucky-out :global(a) {
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: var(--acc);
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 3px;
+	}
+	#lucky-out:empty {
+		display: none;
+	}
+</style>

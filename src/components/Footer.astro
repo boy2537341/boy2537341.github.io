@@ -1,17 +1,11 @@
 ---
-// 頁尾：署名、LinkedIn、Threads、RSS，加上「抽一篇舊的」彩蛋（從鐵人賽連載抽；沒有 JavaScript 時按鈕不出現）。
+// 頁尾：署名、LinkedIn、Threads、RSS。「抽一篇舊的」搬到文章列表頁上方（LuckyPick.astro）。
 import { CHARACTERS_PATH, CREDIT, CREDIT_LINK } from '../data/mascots';
-import { IRONMAN } from '../data/ironman';
 import { AUTHOR, CLAUDE_PROFILE_URL, LINKEDIN_URL, THREADS_URL } from '../consts';
 const year = new Date().getFullYear();
-const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day ${d.day}${d.bonus ? '（番外）' : ''}`, title: d.title, url: d.url }));
 ---
 
 <footer>
-	<div class="egg">
-		<button type="button" id="lucky" hidden>抽一篇舊的</button>
-		<p id="lucky-out" class="hand" aria-live="polite"></p>
-	</div>
 	<div class="meta">
 		<span>&copy; {year} {AUTHOR}</span>
 		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
@@ -21,31 +15,7 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day $
 		<a href="/rights/">權利聲明</a>
 	</div>
 	<p class="credit">{CREDIT.split(CREDIT_LINK)[0]}<a href={CHARACTERS_PATH}>{CREDIT_LINK}</a>{CREDIT.split(CREDIT_LINK)[1]}</p>
-	<script type="application/json" id="lucky-pool" set:html={JSON.stringify(pool)}></script>
 </footer>
-<script>
-	const btn = document.getElementById('lucky') as HTMLButtonElement | null;
-	const out = document.getElementById('lucky-out');
-	const raw = document.getElementById('lucky-pool')?.textContent || '[]';
-	const pool: { label: string; title: string; url: string }[] = JSON.parse(raw);
-	if (btn && out && pool.length) {
-		btn.hidden = false;
-		let last = -1;
-		btn.addEventListener('click', () => {
-			let i = Math.floor(Math.random() * pool.length);
-			if (pool.length > 1 && i === last) i = (i + 1) % pool.length;
-			last = i;
-			const p = pool[i];
-			out.textContent = '';
-			const a = document.createElement('a');
-			a.href = p.url;
-			a.target = '_blank';
-			a.rel = 'noopener';
-			a.textContent = `${p.label}：${p.title}`;
-			out.append('抽到 ', a);
-		});
-	}
-</script>
 <style>
 	footer {
 		max-width: var(--wrap);
@@ -57,44 +27,6 @@ const pool = IRONMAN.filter((d) => d.title && d.url).map((d) => ({ label: `Day $
 		gap: 1rem;
 		font-size: 0.9rem;
 		color: var(--soft);
-	}
-	.egg {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	#lucky {
-		align-self: flex-start;
-		min-height: 44px;
-		padding: 0 1.1rem;
-		border: 1.5px solid var(--line);
-		border-radius: 22px;
-		background: var(--card);
-		color: var(--ink);
-		font-family: var(--disp);
-		font-weight: 500;
-		font-size: 1rem;
-		cursor: pointer;
-	}
-	#lucky:hover {
-		border-color: var(--acc);
-		color: var(--acc-text);
-	}
-	#lucky-out {
-		margin: 0;
-		font-size: 1.05rem;
-		line-height: 1.5;
-		color: var(--ink);
-	}
-	#lucky-out :global(a) {
-		color: var(--ink);
-		text-decoration: underline;
-		text-decoration-color: var(--acc);
-		text-decoration-thickness: 1.5px;
-		text-underline-offset: 3px;
-	}
-	#lucky-out:empty {
-		display: none;
 	}
 	.credit {
 		margin: 0;
