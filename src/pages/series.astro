@@ -1,6 +1,7 @@
 ---
 import { PAGE_DESC } from '../consts';
 import MoreLink from '../components/MoreLink.astro';
+import SeriesMap from '../components/SeriesMap.astro';
 import { IRONMAN } from '../data/ironman';
 import Page from '../layouts/Page.astro';
 
@@ -18,6 +19,8 @@ const parts = [
 <Page title="鐵人賽｜駱忠宇 Chung-Yu Luo" description={PAGE_DESC.series}>
 	<h1>鐵人賽</h1>
 	<p>2026 年 8 月在 iThome 鐵人賽寫的 30 篇連載，記錄在家裡 NAS 上架 AI 代理人的過程；完賽後又寫了三篇番外。文章放在 iThome，這裡是目錄。</p>
+
+	<SeriesMap />
 
 	<nav class="jump" aria-label="跳到哪一段">
 		{parts.map((p) => <a href={`#${p.id}`}>{p.name}</a>)}
@@ -45,6 +48,7 @@ const parts = [
 
 <style>
 	.jump {
+		margin-top: 1rem;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;

@@ -114,7 +114,7 @@ for (const vw of [390, 1280]) {
 		await page.goto('/series/');
 		const want = IRONMAN.filter((d) => d.title && d.url);
 		expect(await page.locator('main ol li').evaluateAll((els) => els.map((e) => [e.value, e.querySelector('a').getAttribute('href'), e.querySelector('a').textContent.trim()]))).toEqual(want.map((d) => [d.day, d.url, d.title]));
-		const parts = await page.locator('main section').evaluateAll((els) => els.map((e) => [e.querySelector('h2').textContent, e.querySelectorAll('li').length]));
+		const parts = await page.locator('main section:not([data-series-map])').evaluateAll((els) => els.map((e) => [e.querySelector('h2').textContent, e.querySelectorAll('li').length]));
 		expect(parts).toEqual([['Day 1–10', 10], ['Day 11–20', 10], ['Day 21–30', 10], ['番外', want.filter((d) => d.bonus).length]]);
 		const jump = page.getByRole('navigation', { name: '跳到哪一段' }).getByRole('link');
 		expect(await jump.allTextContents()).toEqual(parts.map((p) => p[0]));
@@ -127,6 +127,29 @@ for (const vw of [390, 1280]) {
 		expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
 		await page.locator('main').getByRole('link', { name: '完賽後的新文章' }).click();
 		await expect(page).toHaveURL(/\/blog\/$/);
+	});
+
+	test(`鐵人賽地圖 ${vw}：每篇一格、數字和下面清單對得上，在介紹文字下面，每格至少 44 高，沒有橫向捲軸`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto('/series/');
+		const want = IRONMAN.filter((d) => d.title && d.url);
+		const map = page.locator('[data-series-map]');
+		await expect(map).toHaveCount(1);
+		await expect(map.getByRole('heading', { level: 2 })).toHaveText('鐵人賽 30 天地圖');
+		const cells = await map.locator('a.cell').evaluateAll((els) => els.map((e) => [Number(e.textContent.trim()), e.getAttribute('href'), e.dataset.title]));
+		expect(cells).toEqual(want.map((d) => [d.day, d.url, d.title]));
+		expect(cells.map((c) => c[0])).toEqual(await page.locator('main ol li').evaluateAll((els) => els.map((e) => e.value)));
+		// 前一組是連載、後一組是番外
+		expect(await map.locator('.grid').evaluateAll((els) => els.map((g) => g.children.length))).toEqual([IRONMAN.filter((d) => !d.bonus).length, want.filter((d) => d.bonus).length]);
+		const y = async (sel) => (await page.locator(sel).first().boundingBox()).y;
+		expect(await y('main h1 + p')).toBeLessThan(await y('[data-series-map]'));
+		expect(await y('[data-series-map]')).toBeLessThan(await y('nav.jump'));
+		expect(await y('nav.jump')).toBeLessThan(await y('#day-1'));
+		for (const [w, h] of await map.locator('a.cell').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }))) {
+			expect(w).toBeGreaterThanOrEqual(44);
+			expect(h).toBeGreaterThanOrEqual(44);
+		}
+		expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
 	});
 
 	test(`成品頁 ${vw}：兩區都在，小畫家那區點了到角色頁，角色圖不超出框、不和字疊`, async ({ page }) => {
@@ -360,4 +383,48 @@ test('減少動態：角色頁沒有循環、滑過、點、觸控都不動', as
 		expect(await page.locator('.gal img').evaluateAll((els) => els.every((i) => getComputedStyle(i).animationName === 'none'))).toBe(true);
 		await ctx.close();
 	}
+});
+
+for (const vw of [320, 360, 430]) {
+	test(`鐵人賽頁 ${vw}：沒有橫向捲軸，地圖每格至少 44×44`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 800 });
+		await page.goto('/series/');
+		const small = await page.locator('[data-series-map] a.cell').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }).filter(([w, h]) => w < 44 || h < 44));
+		expect(small).toEqual([]);
+		expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+	});
+}
+
+test('鐵人賽地圖：點一格先在下面顯示標題、同一格再點才開文章；鍵盤按 Enter 也一樣；減少動態時沒有動畫', async ({ page, context }) => {
+	await context.route(/ithelp\.ithome\.com\.tw/, (r) => r.fulfill({ body: 'ok' }));
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/series/');
+	const map = page.locator('[data-series-map]');
+	const pick = map.locator('[data-pick-link]');
+	const of = (n) => IRONMAN.find((d) => d.day === n);
+	const cell = (n) => map.locator(`a.cell[data-day="${n}"]`);
+	const shows = async (n, label) => {
+		await expect(map.locator('a.cell.on')).toHaveText(String(n));
+		await expect(pick).toHaveText(`${label}：${of(n).title}`);
+		await expect(pick).toHaveAttribute('href', of(n).url);
+	};
+	await shows(1, 'Day 1');
+	await cell(17).click();
+	await shows(17, 'Day 17');
+	await cell(32).focus();
+	await page.keyboard.press('Enter');
+	await shows(32, 'Day 32（番外）');
+	expect(context.pages()).toHaveLength(1);
+	const [popup] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Enter')]);
+	await popup.waitForURL(of(32).url);
+	expect(await map.evaluate((m) => m.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('沒有 JavaScript 時，鐵人賽地圖每格就是連到文章的一般連結', async ({ browser, baseURL }) => {
+	const ctx = await browser.newContext({ javaScriptEnabled: false, baseURL });
+	const page = await ctx.newPage();
+	await page.goto('/series/');
+	const want = IRONMAN.filter((d) => d.title && d.url);
+	expect(await page.locator('[data-series-map] a.cell').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).toEqual(want.map((d) => d.url));
+	await ctx.close();
 });
