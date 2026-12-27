@@ -27,3 +27,6 @@ export const WORKS: Work[] = [
 		series: 'trunk',
 	},
 ];
+
+/** 新的在前 */
+export const latestWorks = (): Work[] => [...WORKS].sort((a, b) => b.published.localeCompare(a.published));

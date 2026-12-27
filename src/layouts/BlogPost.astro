@@ -9,6 +9,7 @@ import FormattedDate from '../components/FormattedDate.astro';
 import Header from '../components/Header.astro';
 import Mascot from '../components/Mascot.astro';
 import PostNav from '../components/PostNav.astro';
+import PostThumb from '../components/PostThumb.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import { LANG, SITE_TITLE } from '../consts';
 import { SERIES } from '../data/series';
@@ -21,7 +22,7 @@ type Props = CollectionEntry<'blog'>['data'] & {
 	ogArticleId?: string;
 };
 
-const { title, description, pubDate, updatedDate, heroImage, shareImage, tags, conclusion, afterthought, series, summary, toc = [], readMinutes, ogArticleId } = Astro.props;
+const { title, description, pubDate, updatedDate, heroImage, shareImage, tags, conclusion, afterthought, series, icon, summary, toc = [], readMinutes, ogArticleId } = Astro.props;
 const s = series ? SERIES[series] : undefined;
 ---
 
@@ -66,7 +67,10 @@ const s = series ? SERIES[series] : undefined;
 						{readMinutes && <span>約 {readMinutes} 分鐘</span>}
 						<span class="tags">{tags.join('・')}</span>
 					</p>
-					<h1>{title}</h1>
+					<div class:list={['ttl', icon && 'has-pic']}>
+						{icon && <PostThumb icon={icon} series={series} />}
+						<h1>{title}</h1>
+					</div>
 					<ConclusionMark value={conclusionOf({ series, conclusion })} />
 					{
 						summary && (
@@ -225,6 +229,14 @@ const s = series ? SERIES[series] : undefined;
 	}
 	.post-head {
 		margin: 0.6rem 0 1.2rem;
+	}
+	/* 這篇的開頭圖（和列表、首頁卡片同一張）排在標題左邊 */
+	.ttl.has-pic {
+		display: grid;
+		grid-template-columns: clamp(64px, 15vw, 112px) minmax(0, 1fr);
+		gap: clamp(12px, 2vw, 22px);
+		align-items: center;
+		margin-top: 0.6rem;
 	}
 	.post-head h1 {
 		margin: 0.4rem 0 0.6rem;

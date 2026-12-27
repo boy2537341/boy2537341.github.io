@@ -19,16 +19,30 @@ interface Props {
 	/** 首屏的白天圖不要 lazy */
 	eager?: boolean;
 	label?: string;
+	/** 點了播哪一種動作；沒給＝角色資料的 anim */
+	move?: string;
 	class?: string;
 }
-const { id, h, hm, foot = 0, ml, mr, desktopOnly = false, buddy = false, first = false, eager = false, label, class: cls } = Astro.props;
+const { id, h, hm, foot = 0, ml, mr, desktopOnly = false, buddy = false, first = false, eager = false, label, move, class: cls } = Astro.props;
 const c = getMascot(id);
+const pivot = c.part?.pivot ? `--px:${c.part.pivot[0]}%;--py:${c.part.pivot[1]}%` : undefined;
 const style = [`--h:${h}px`, `--hm:${hm ?? h}px`, `--foot:${foot}px`, ml && `margin-left:${ml}`, mr && `margin-right:${mr}`].filter(Boolean).join(';');
 ---
 
-<button type="button" class:list={['kfig', desktopOnly && 'd-only', cls]} data-mascot={c.id} data-origin={c.origin} data-a={c.anim ?? 'go'} data-buddy={buddy ? '' : undefined} data-first={first ? '' : undefined} aria-label={label ?? c.label} style={style}>
+<button type="button" class:list={['kfig', desktopOnly && 'd-only', cls]} data-mascot={c.id} data-origin={c.origin} data-a={move ?? c.anim ?? 'go'} data-buddy={buddy ? '' : undefined} data-first={first ? '' : undefined} aria-label={label ?? c.label} style={style}>
 	<span class="in">
-		<img class="kd" src={c.src} width={c.w} height={c.h} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" />
-		{c.night && <img class="kn" src={c.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" />}
+		{c.part ? (
+			<span class="lay">
+				<img class="kd base" src={c.src} width={c.w} height={c.h} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" />
+				{c.night && <img class="kn base" src={c.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" />}
+				<img class="kd part" src={c.part.src} width={c.w} height={c.h} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" style={pivot} />
+				<img class="kn part" src={c.part.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" style={pivot} />
+			</span>
+		) : (
+			<>
+				<img class="kd" src={c.src} width={c.w} height={c.h} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" />
+				{c.night && <img class="kn" src={c.night} width={c.w} height={c.h} alt="" loading="lazy" decoding="async" draggable="false" />}
+			</>
+		)}
 	</span>
 </button>

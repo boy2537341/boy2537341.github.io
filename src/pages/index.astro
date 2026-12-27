@@ -6,17 +6,20 @@ import HomeGallery from '../components/HomeGallery.astro';
 import MascotPeek from '../components/MascotPeek.astro';
 import MoreLink from '../components/MoreLink.astro';
 import PostIcon from '../components/PostIcon.astro';
+import PostThumb from '../components/PostThumb.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
-import SeriesMap from '../components/SeriesMap.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import { IRONMAN } from '../data/ironman';
 import { PEEK } from '../data/mascots';
 import { SERIES } from '../data/series';
+import { latestWorks } from '../data/works';
 import Page from '../layouts/Page.astro';
 import { getPublishedPosts } from '../lib/posts';
 
 const posts = await getPublishedPosts();
-const latest = posts.slice(0, 6);
+// 首頁每一塊只放一點，其餘用連結帶過去
+const latest = posts.slice(0, 3);
+const works = latestWorks().slice(0, 2);
 const first = posts[0];
 // 只列「有已發布文章」的系列
 const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.series === s.id));
@@ -78,6 +81,27 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 		</div>
 	</section>
 
+	<section class="sec" data-home-works>
+		<div class="wrap">
+			<div class="hd">
+				<h2>成品</h2>
+				<MoreLink href="/works/">看全部成品</MoreLink>
+			</div>
+			<div class="series">
+				{works.map((w) => (
+					<a class="ser work" href={w.url} target="_blank" rel="noopener">
+						<PostThumb icon={w.icon} series={w.series} />
+						<div>
+							<b>{w.title}</b>
+							<p>{w.description}</p>
+							<span class="go">點開來看 →</span>
+						</div>
+					</a>
+				))}
+			</div>
+		</div>
+	</section>
+
 	<section class="sec">
 		<div class="wrap">
 			<h2>系列</h2>
@@ -103,12 +127,6 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 					</div>
 				</a>
 			</div>
-		</div>
-	</section>
-
-	<section class="sec">
-		<div class="wrap">
-			<SeriesMap />
 		</div>
 	</section>
 </Page>
@@ -182,7 +200,7 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 	}
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 		gap: 16px;
 	}
 	.cell {
@@ -251,6 +269,10 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 	a.ser:hover {
 		text-decoration: none;
 		box-shadow: 0 0 0 2px var(--acc) inset;
+	}
+	.ser.work {
+		grid-template-columns: 76px minmax(0, 1fr);
+		gap: 16px;
 	}
 	.ser b {
 		font-family: var(--disp);

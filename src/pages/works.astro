@@ -1,15 +1,22 @@
 ---
+import Mascot from '../components/Mascot.astro';
 import PostThumb from '../components/PostThumb.astro';
 import { CLAUDE_PROFILE_URL, PAGE_DESC } from '../consts';
-import { WORKS } from '../data/works';
+import { CHARACTERS_PATH } from '../data/mascots';
+import { latestWorks } from '../data/works';
 import Page from '../layouts/Page.astro';
 
-const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
+const works = latestWorks();
+// 帶到角色頁的那一塊，擺幾個她畫的角色當門面
+const KID = ['pink', 'r3', 's18', 's01'];
 ---
 
 <Page title="成品｜駱忠宇 Chung-Yu Luo" description={PAGE_DESC.works}>
 	<h1>成品</h1>
-	<p>和 Claude 一起做、發布在 Claude 上的互動頁面。點標題會開到 claude.ai，不用登入就能看。</p>
+	<p>點開就能看、能玩的東西。</p>
+
+	<h2 id="claude">用 Claude 做的互動頁</h2>
+	<p>點標題會開到 claude.ai，不用登入就能看。</p>
 
 	<ul class="works">
 		{
@@ -37,8 +44,20 @@ const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
 	</ul>
 
 	<p class="more">
-		全部成品也列在我的 <a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude 個人檔案</a>。
+		這些互動頁也列在我的 <a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude 個人檔案</a>。
 	</p>
+
+	<h2 id="kid">小畫家的作品</h2>
+	<a class="kid" href={CHARACTERS_PATH}>
+		<span class="figs">
+			{KID.map((id) => <Mascot character={id} size={92} decorative />)}
+		</span>
+		<span class="txt">
+			<b>小畫家的角色</b>
+			<span>家裡的小朋友畫的。點一下，他們會動。</span>
+			<span class="go">去看看 →</span>
+		</span>
+	</a>
 </Page>
 
 <style>
@@ -95,5 +114,56 @@ const works = [...WORKS].sort((a, b) => b.published.localeCompare(a.published));
 	}
 	.more {
 		color: var(--soft);
+	}
+	h2 {
+		margin: 2.4rem 0 0.4rem;
+		font-size: 1.4rem;
+	}
+	.kid {
+		display: grid;
+		gap: 14px 28px;
+		margin-top: 1rem;
+		padding: 18px;
+		border-radius: 16px;
+		background: var(--card);
+		border: 1.5px solid var(--card-edge);
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.kid:hover {
+		text-decoration: none;
+		box-shadow: 0 0 0 2px var(--acc) inset;
+	}
+	.figs {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 92px));
+		justify-content: space-between;
+		gap: 10px;
+	}
+	/* 高瘦的角色也要縮進框裡 */
+	.figs :global(.stk) {
+		display: block;
+	}
+	.figs :global(.stk img) {
+		margin-inline: auto;
+	}
+	.txt {
+		display: grid;
+		align-content: center;
+		gap: 4px;
+		font-size: 15px;
+	}
+	.txt b {
+		font-family: var(--disp);
+		font-size: 18px;
+	}
+	.go {
+		font-weight: 700;
+		color: var(--acc-text);
+	}
+	@media (min-width: 700px) {
+		.kid {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
 	}
 </style>
