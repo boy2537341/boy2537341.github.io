@@ -1,6 +1,6 @@
 // iThome 鐵人賽 30 天連載（2026-08 完賽）：標題取自定稿、網址取自發布登錄。
-// title／url 為 null 的那天只留虛線空格（目前沒有；第 29 篇 12-19 用戶說可以收）。
-// bonus＝完賽後寫的番外（Day 31 起），地圖上另起一列。
+// title／url 為 null 的那天，鐵人賽頁不列（目前沒有；第 29 篇 12-19 用戶說可以收）。
+// bonus＝完賽後寫的番外（Day 31 起），鐵人賽頁另起一段。
 export interface IronmanDay { day: number; title: string | null; url: string | null; bonus?: boolean }
 
 export const IRONMAN_SERIES_URL = 'https://ithelp.ithome.com.tw/articles/10400832';

@@ -1,0 +1,78 @@
+---
+// 主視覺裡的招呼小人：她的 Q 版（點了會動，互動共用 src/scripts/kid.ts）加一句「AI 照她的畫法畫的」說明。
+// 什麼時候放在這裡、什麼時候回到畫那一區，由 src/data/layout.ts 的 HOST_IN_HERO 決定；內容在 src/data/mascots.ts 的 HOME_GALLERY.host。
+// 主視覺是深綠底，深色筆畫看不清：站在固定的淺紙色上，三種閱讀模式都用白天那張圖（夜間那張是淺色筆畫，放在紙色上反而看不清）。
+import { HOME_GALLERY } from '../data/mascots';
+import Fig from './Fig.astro';
+const { host } = HOME_GALLERY;
+/** 手機放在按鈕下方，比在畫那一區小 */
+const HERO_HM = 72;
+---
+
+<div class="host" data-home-host>
+	<div class="ground"><Fig id={host.id} h={host.h} hm={HERO_HM} foot={host.foot} first eager /></div>
+	<p class="note">{host.note}</p>
+</div>
+<script>
+	import '../scripts/kid.ts';
+</script>
+<style>
+	.host {
+		display: flex;
+		align-items: flex-end;
+		gap: 18px;
+		width: fit-content;
+		max-width: 100%;
+		padding: 18px 22px 16px;
+		border-radius: 16px;
+		background: #f6f1e8;
+	}
+	:global(:root[data-read='night']) .host {
+		background: #d8cfbc;
+	}
+	:global(:root[data-read='night']) .host :global(img.kd) {
+		display: block;
+	}
+	:global(:root[data-read='night']) .host :global(img.kn) {
+		display: none;
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-read])) .host {
+			background: #d8cfbc;
+		}
+		:global(:root:not([data-read])) .host :global(img.kd) {
+			display: block;
+		}
+		:global(:root:not([data-read])) .host :global(img.kn) {
+			display: none;
+		}
+	}
+	.ground {
+		flex: none;
+		padding-inline: 8px;
+		border-bottom: 1.5px solid #a79d8b;
+	}
+	.host :global(.kfig:focus-visible) {
+		outline-color: #2b1e05;
+	}
+	.note {
+		min-width: 0;
+		max-width: 12em;
+		margin: 0;
+		color: #4a4236;
+		font-size: 0.88rem;
+		line-height: 1.6;
+	}
+	@media (max-width: 760px) {
+		.host {
+			gap: 12px;
+			padding: 10px 14px;
+		}
+		.ground {
+			padding-inline: 4px;
+		}
+		.ground :global(.kfig img) {
+			height: var(--hm);
+		}
+	}
+</style>

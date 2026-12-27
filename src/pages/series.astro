@@ -1,37 +1,34 @@
 ---
 import { PAGE_DESC } from '../consts';
-import SeriesMap from '../components/SeriesMap.astro';
+import MoreLink from '../components/MoreLink.astro';
 import { IRONMAN } from '../data/ironman';
 import Page from '../layouts/Page.astro';
 
-const listed = IRONMAN.filter((d) => d.title && d.url && !d.bonus);
-const bonus = IRONMAN.filter((d) => d.title && d.url && d.bonus);
+const days = IRONMAN.filter((d) => d.title && d.url);
+const between = (from: number, to: number) => days.filter((d) => !d.bonus && d.day >= from && d.day <= to);
+// 清單每十天一段，番外自己一段；沒有文章的段不列
+const parts = [
+	{ id: 'day-1', name: 'Day 1–10', items: between(1, 10) },
+	{ id: 'day-11', name: 'Day 11–20', items: between(11, 20) },
+	{ id: 'day-21', name: 'Day 21–30', items: between(21, 30) },
+	{ id: 'bonus', name: '番外', items: days.filter((d) => d.bonus) },
+].filter((p) => p.items.length > 0);
 ---
 
 <Page title="鐵人賽｜駱忠宇 Chung-Yu Luo" description={PAGE_DESC.series}>
 	<h1>鐵人賽</h1>
 	<p>2026 年 8 月在 iThome 鐵人賽寫的 30 篇連載，記錄在家裡 NAS 上架 AI 代理人的過程；完賽後又寫了三篇番外。文章放在 iThome，這裡是目錄。</p>
 
-	<SeriesMap heading="30 天地圖" />
+	<nav class="jump" aria-label="跳到哪一段">
+		{parts.map((p) => <a href={`#${p.id}`}>{p.name}</a>)}
+	</nav>
 
-	<h2>全部標題</h2>
-	<ol class="list">
-		{
-			listed.map((d) => (
-				<li value={d.day}>
-					<a href={d.url} target="_blank" rel="noopener">
-						{d.title}
-					</a>
-				</li>
-			))
-		}
-	</ol>
 	{
-		bonus.length > 0 && (
-			<>
-				<h3>番外</h3>
+		parts.map((p) => (
+			<section aria-labelledby={p.id}>
+				<h2 id={p.id}>{p.name}</h2>
 				<ol class="list">
-					{bonus.map((d) => (
+					{p.items.map((d) => (
 						<li value={d.day}>
 							<a href={d.url} target="_blank" rel="noopener">
 								{d.title}
@@ -39,12 +36,35 @@ const bonus = IRONMAN.filter((d) => d.title && d.url && d.bonus);
 						</li>
 					))}
 				</ol>
-			</>
-		)
+			</section>
+		))
 	}
+
+	<p class="next"><MoreLink href="/blog/">完賽後的新文章</MoreLink></p>
 </Page>
 
 <style>
+	.jump {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.jump a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 14px;
+		border: 1.5px solid var(--line);
+		border-radius: 22px;
+		background: var(--card);
+		font-family: var(--disp);
+		font-weight: 700;
+		font-size: 15px;
+	}
+	.jump a:hover {
+		border-color: var(--acc);
+		text-decoration: none;
+	}
 	.list {
 		padding-left: 2.2em;
 	}
@@ -54,5 +74,8 @@ const bonus = IRONMAN.filter((d) => d.title && d.url && d.bonus);
 	.list li::marker {
 		color: var(--soft);
 		font-size: 0.85em;
+	}
+	.next {
+		margin: 2rem 0 0;
 	}
 </style>

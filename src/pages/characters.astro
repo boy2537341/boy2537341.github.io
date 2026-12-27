@@ -89,13 +89,14 @@ const note = GALLERY_NOTE.ids.map((id) => ({ id, h: GALLERY_NOTE.h, hm: GALLERY_
 		margin: 0 0 1.2rem;
 		color: var(--soft);
 	}
+	/* 左邊留白：點到「走」的會往左走最多 26px，窄螢幕最左邊那位離畫面邊緣不到 26px 會走出畫面，不夠的部分補在這裡（520px 寬以上是 0） */
 	.row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: 1.6rem 1.8rem;
 		margin: 0;
-		padding: 0;
+		padding: 0 0 0 max(0px, 26px - var(--gutter));
 		list-style: none;
 	}
 	.cell {

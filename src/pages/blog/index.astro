@@ -3,6 +3,7 @@ import ConclusionMark from '../../components/ConclusionMark.astro';
 import { conclusionOf } from '../../lib/conclusion';
 import FormattedDate from '../../components/FormattedDate.astro';
 import LuckyPick from '../../components/LuckyPick.astro';
+import MoreLink from '../../components/MoreLink.astro';
 import PostThumb from '../../components/PostThumb.astro';
 import { SERIES, SERIES_IDS, type SeriesId } from '../../data/series';
 import Page from '../../layouts/Page.astro';
@@ -52,6 +53,7 @@ const metaOf = (series: SeriesId | undefined, tags: string[]) => {
 						</li>
 					))}
 				</ul>
+				<p class="next"><MoreLink href="/series/">更早的在鐵人賽連載</MoreLink></p>
 			</>
 		)
 	}
@@ -69,7 +71,7 @@ const metaOf = (series: SeriesId | undefined, tags: string[]) => {
 			return key;
 		};
 		group.hidden = false;
-		// 首頁系列卡片與文末「全部 N 篇」帶 ?series= 進來
+		// 文末「全部 N 篇」帶 ?series= 進來
 		show(new URLSearchParams(location.search).get('series') ?? 'all');
 		group.addEventListener('click', (e) => {
 			const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-series]');
@@ -117,6 +119,9 @@ const metaOf = (series: SeriesId | undefined, tags: string[]) => {
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+	.next {
+		margin: 1.4rem 0 0;
 	}
 	.posts li {
 		margin: 0;

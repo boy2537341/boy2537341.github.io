@@ -1,9 +1,14 @@
-// 動線：首頁每一塊只放一點再帶過去、成品頁兩區、關於頁的連結、文章開頭圖、角色頁的小動作（固定、幅度小、滑過與觸控、減少動態）。
+// 動線：首頁區塊順序與每一塊只放一點再帶過去、成品頁兩區、關於併進首頁與舊網址、鐵人賽分段、各頁導流、文章開頭圖、角色頁的小動作（固定、幅度小、滑過與觸控、減少動態）。
 import { test, expect } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { IRONMAN } from '../src/data/ironman.ts';
+import { HOME_ORDER, HOME_POSTS, HOME_WORKS, SHOW_POST_HEAD_ICON, WORKS_ORDER } from '../src/data/layout.ts';
 import { GALLERY, GALLERY_MOVES } from '../src/data/mascots.ts';
 import { WORKS } from '../src/data/works.ts';
 import { log, logInit } from './helpers/mascot.mjs';
 
+// 已發布的文章數（dist/blog 底下有幾個目錄）
+const PUBLISHED = readdirSync('dist/blog', { withFileTypes: true }).filter((e) => e.isDirectory()).length;
 const IDS = GALLERY.flatMap((s) => s.ids ?? []);
 const fig = (page, id) => page.locator(`.row .kfig[data-mascot="${id}"]`);
 const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -60,19 +65,26 @@ const loadAll = async (page) => {
 	});
 };
 for (const vw of [390, 1280]) {
-	test(`首頁 ${vw}：文章 ≤3、成品 ≤2、畫 3 張，各有連結帶過去；鐵人賽只剩一個入口、沒有 30 天地圖`, async ({ page }) => {
+	test(`首頁 ${vw}：區塊順序照 HOME_ORDER，文章、成品、畫各放幾個再帶過去，鐵人賽只有一個入口`, async ({ page }) => {
 		await page.setViewportSize({ width: vw, height: 900 });
 		await page.goto('/');
-		const posts = await page.locator('main a.post').count();
-		expect(posts).toBeGreaterThan(0);
-		expect(posts).toBeLessThanOrEqual(3);
+		const blocks = await page.locator('[data-home-block]').evaluateAll((els) => els.map((e) => ({ k: e.dataset.homeBlock, t: e.getBoundingClientRect().top, h: e.getBoundingClientRect().height })));
+		expect(blocks.map((b) => b.k)).toEqual([...HOME_ORDER]);
+		for (let i = 0; i < blocks.length; i++) {
+			expect(blocks[i].h, `${blocks[i].k} 有東西`).toBeGreaterThan(80);
+			if (i) expect(blocks[i].t, `${blocks[i].k} 在 ${blocks[i - 1].k} 下面`).toBeGreaterThanOrEqual(blocks[i - 1].t + blocks[i - 1].h - 0.5);
+		}
+		const posts = page.locator('[data-home-block="posts"] a.post');
+		expect(await posts.count()).toBe(Math.min(HOME_POSTS, PUBLISHED));
+		// 同一篇文章在首頁只連一次
+		const hrefs = await page.locator('main a[href^="/blog/"]').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+		expect(new Set(hrefs).size, hrefs.join(' ')).toBe(hrefs.length);
 		const works = page.locator('[data-home-works] a.work');
-		expect(await works.count()).toBe(Math.min(2, WORKS.length));
+		expect(await works.count()).toBe(Math.min(HOME_WORKS, WORKS.length));
 		expect(WORKS.map((w) => w.url)).toContain(await works.first().getAttribute('href'));
 		await expect(page.locator('[data-home-gallery] .works li')).toHaveCount(3);
-		await expect(page.locator('[data-home-gallery] details')).toHaveCount(0);
-		await expect(page.locator('[data-series-map]')).toHaveCount(0);
 		await expect(page.locator('main a[href="/series/"]')).toHaveCount(1);
+		expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
 		for (const [name, url] of [['看全部文章', /\/blog\/$/], ['看全部成品', /\/works\/$/], ['看她全部的作品', /\/characters\/$/], ['鐵人賽', /\/series\/$/]]) {
 			await page.goto('/');
 			await page.locator('main').getByRole('link', { name }).click();
@@ -80,10 +92,47 @@ for (const vw of [390, 1280]) {
 		}
 	});
 
+	test(`關於 ${vw}：舊網址 /about/ 和首頁按鈕都落在首頁「關於我」，標題沒被頁首蓋住`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		const landed = async () => {
+			await expect(page).toHaveURL(/^http:\/\/[^/]+\/#about$/);
+			const h = page.locator('#about h2');
+			await expect(h).toHaveText('關於我');
+			await expect(h).toBeInViewport({ ratio: 1 });
+			await expect.poll(() => h.evaluate((e) => { const q = e.getBoundingClientRect(); return document.elementFromPoint(q.left + 5, q.top + q.height / 2) === e; }), '標題上面沒有東西蓋著').toBe(true);
+		};
+		await page.goto('/about/');
+		await landed();
+		await expect(page.locator('#about p')).toHaveCount(4);
+		await page.goto('/');
+		await page.locator('.hero').getByRole('link', { name: '關於我' }).click();
+		await landed();
+	});
+
+	test(`鐵人賽頁 ${vw}：33 篇各列一次、分四段、天數對，上面的跳轉到得了每一段，底下帶到文章`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto('/series/');
+		const want = IRONMAN.filter((d) => d.title && d.url);
+		expect(await page.locator('main ol li').evaluateAll((els) => els.map((e) => [e.value, e.querySelector('a').getAttribute('href'), e.querySelector('a').textContent.trim()]))).toEqual(want.map((d) => [d.day, d.url, d.title]));
+		const parts = await page.locator('main section').evaluateAll((els) => els.map((e) => [e.querySelector('h2').textContent, e.querySelectorAll('li').length]));
+		expect(parts).toEqual([['Day 1–10', 10], ['Day 11–20', 10], ['Day 21–30', 10], ['番外', want.filter((d) => d.bonus).length]]);
+		const jump = page.getByRole('navigation', { name: '跳到哪一段' }).getByRole('link');
+		expect(await jump.allTextContents()).toEqual(parts.map((p) => p[0]));
+		for (const a of await jump.all()) {
+			const name = await a.textContent();
+			expect((await a.boundingBox()).height, name).toBeGreaterThanOrEqual(44);
+			await a.click();
+			await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeInViewport({ ratio: 1 });
+		}
+		expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+		await page.locator('main').getByRole('link', { name: '完賽後的新文章' }).click();
+		await expect(page).toHaveURL(/\/blog\/$/);
+	});
+
 	test(`成品頁 ${vw}：兩區都在，小畫家那區點了到角色頁，角色圖不超出框、不和字疊`, async ({ page }) => {
 		await page.setViewportSize({ width: vw, height: 900 });
 		await page.goto('/works/');
-		expect(await page.locator('main h2').allTextContents()).toEqual(['用 Claude 做的互動頁', '小畫家的作品']);
+		expect(await page.locator('main h2').allTextContents()).toEqual(WORKS_ORDER.map((k) => ({ interactive: '互動頁', characters: '小畫家的角色' })[k]));
 		await expect(page.locator('.works a.title')).toHaveCount(WORKS.length);
 		const kid = page.locator('a.kid');
 		await kid.scrollIntoViewIfNeeded();
@@ -110,6 +159,12 @@ for (const vw of [390, 1280]) {
 		for (const [href, svg] of rows) {
 			await page.goto(href);
 			const pic = page.locator('.post-head .post-icon');
+			// 設定關掉時：標題旁沒有圖，版面也回到沒有圖的樣子
+			if (!SHOW_POST_HEAD_ICON) {
+				await expect(page.locator('.post-head h1'), href).toBeVisible();
+				await expect(page.locator('.post-head :is(.post-icon, .has-pic)'), href).toHaveCount(0);
+				continue;
+			}
 			await expect(pic, href).toBeVisible();
 			expect(await pic.innerHTML(), href).toBe(svg);
 		}
@@ -198,12 +253,33 @@ for (const vw of [390, 1280]) {
 	});
 }
 
-test('關於頁：內文連到文章和成品', async ({ page }) => {
-	for (const [name, url] of [['文章', /\/blog\/$/], ['成品', /\/works\/$/]]) {
-		await page.goto('/about/');
-		await page.locator('main').getByRole('link', { name, exact: true }).click();
-		await expect(page).toHaveURL(url);
+test('換順序的設定：每個區塊剛好出現一次，沒有重複、沒有漏掉', () => {
+	expect([...HOME_ORDER].sort()).toEqual(['about', 'art', 'ironman', 'posts', 'works']);
+	expect([...WORKS_ORDER].sort()).toEqual(['characters', 'interactive']);
+});
+
+test('選單只有文章、成品、鐵人賽；沒有任何頁面還連到 /about/', async ({ page }) => {
+	for (const u of ['/', '/blog/', '/series/', '/works/', '/characters/', '/rights/', '/zz-not-here/']) {
+		await page.goto(u);
+		expect(await page.getByRole('navigation', { name: '主選單' }).getByRole('link').evaluateAll((els) => els.map((a) => [a.textContent.trim(), a.getAttribute('href')])), u).toEqual([['文章', '/blog/'], ['成品', '/works/'], ['鐵人賽', '/series/']]);
+		await expect(page.locator('a[href*="/about/"]'), u).toHaveCount(0);
 	}
+});
+
+test('導流：文章列表底下到鐵人賽；404 到首頁和文章各一次', async ({ page }) => {
+	await page.goto('/blog/');
+	await page.locator('main').getByRole('link', { name: '更早的在鐵人賽連載' }).click();
+	await expect(page).toHaveURL(/\/series\/$/);
+	await page.goto('/zz-not-here/');
+	expect(await page.locator('main a').evaluateAll((els) => els.map((a) => a.getAttribute('href')))).toEqual(['/', '/blog/']);
+});
+
+test('轉址頁：/about/ 指到 /#about、不讓搜尋收錄；sitemap 與 llms.txt 沒有它', () => {
+	const html = readFileSync('dist/about/index.html', 'utf8');
+	expect(html).toMatch(/<meta http-equiv="refresh" content="0;url=\/#about">/);
+	expect(html).toContain('name="robots" content="noindex"');
+	expect(html, '不會自動跳的瀏覽器還有連結可點').toContain('<a href="/#about">');
+	for (const f of [...readdirSync('dist').filter((n) => /^sitemap.*\.xml$/.test(n)), 'llms.txt']) expect(readFileSync(`dist/${f}`, 'utf8'), f).not.toContain('/about');
 });
 
 test('角色頁滑鼠滑過：動一次，滑過時點下去不重來；捲動讓角色跑到游標下不算', async ({ page }) => {

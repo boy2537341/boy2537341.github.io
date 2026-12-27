@@ -24,6 +24,8 @@ function walk(dir) {
 
 const pages = walk('dist')
 	.filter((f) => f.endsWith('.html'))
+	// 舊網址的轉址頁（只有自動跳轉，沒有版面也沒有分享卡片）不算
+	.filter((f) => !readFileSync(f, 'utf8').includes('http-equiv="refresh"'))
 	.map((f) => ({ file: f, path: '/' + relative('dist', f).replace(/\\/g, '/').replace(/index\.html$/, '').replace(/\.html$/, '') }));
 
 // 從原始 HTML 取出的字串要還原實體（標題含 ' 或 & 時 Astro 會輸出 &#39;、&amp;）
@@ -43,10 +45,12 @@ const one = (html, attr, key) => {
 const pngSize = (buf) => ({ sig: buf.subarray(1, 4).toString('latin1'), w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) });
 const isPost = (path) => /^\/blog\/[^/]+\/$/.test(path);
 
-test('至少檢查到首頁、關於我與一篇文章', () => {
+test('至少檢查到首頁、鐵人賽、成品與一篇文章', () => {
 	const paths = pages.map((p) => p.path);
 	expect(paths).toContain('/');
-	expect(paths).toContain('/about/');
+	expect(paths).toContain('/series/');
+	expect(paths).toContain('/works/');
+	expect(paths, '轉址頁不算').not.toContain('/about/');
 	expect(paths.some(isPost)).toBe(true);
 });
 

@@ -182,14 +182,14 @@ test('「三句話看懂」有 summary 時剛好 3 句', async ({ page }) => {
 	await expect(page.locator('.tldr li')).toHaveCount(3);
 });
 
-test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁介紹句旁的小人三種模式都在', async ({ page }) => {
+test('吉祥物（小畫家的畫）：頁首小圖三種模式都在、有尺寸；首頁的招呼小人三種模式都在', async ({ page }) => {
 	await page.goto('/');
 	for (const m of MODES) {
 		await setMode(page, m);
 		const box = await page.locator('header .mascot').boundingBox();
 		expect(box.width, m).toBeGreaterThan(20);
 		expect(box.height, m).toBeGreaterThan(20);
-		const lb = await page.locator('.ground .kfig:visible').count();
+		const lb = await page.locator('[data-home-host] .kfig:visible').count();
 		expect(lb, m).toBe(1);
 	}
 	// 頁首的小圖是裝飾（旁邊已有名字）：螢幕閱讀器略過，頁首連結的名稱只有名字
@@ -227,28 +227,6 @@ test('架構總覽圖跟著閱讀模式換色：三種模式下底色各不相�
 	expect(seen.size).toBe(MODES.length);
 	expect([...seen]).not.toContain('rgb(255, 255, 255)');
 });
-
-for (const m of MODES) {
-	test(`鐵人賽地圖 ${m}：寫完的格子整格上色、選中格換色，數字對格子底色對比都 ≥4.5`, async ({ page }) => {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await page.goto('/series/');
-		await setMode(page, m);
-		const c = await page.evaluate(() => {
-			const cs = (el) => getComputedStyle(el);
-			const done = document.querySelector('[data-series-map] a.cell:not(.on)');
-			const on = document.querySelector('[data-series-map] a.cell.on');
-			return {
-				done: [cs(done).color, cs(done).backgroundColor],
-				on: [cs(on).color, cs(on).backgroundColor],
-				page: cs(document.body).backgroundColor,
-			};
-		});
-		expect(ratio(rgb(c.done[0]), rgb(c.done[1])), '寫完的格子').toBeGreaterThanOrEqual(4.5);
-		expect(ratio(rgb(c.on[0]), rgb(c.on[1])), '選中的格子').toBeGreaterThanOrEqual(4.5);
-		expect(c.done[1]).not.toBe(c.on[1]);
-		expect(c.done[1]).not.toBe(c.page);
-	});
-}
 
 // 從元素往上找第一個不透明的底色，算文字對實際底色的對比
 const scanContrast = (page, selector) =>
@@ -317,14 +295,6 @@ test('閱讀時間把架構圖底下列出來的元件名稱與一句說明也�
 	const n = Number((t.match(/約\s*(\d+)\s*分鐘/) || [])[1]);
 	expect(n).toBeGreaterThanOrEqual(3);
 	expect(n).toBeLessThanOrEqual(6);
-});
-
-test('鐵人賽地圖在 360 寬每格至少 44×44', async ({ page }) => {
-	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto('/series/');
-	const sizes = await page.locator('[data-series-map] a.cell').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-	expect(sizes.length).toBeGreaterThanOrEqual(30);
-	for (const [w, h] of sizes) { expect(w).toBeGreaterThanOrEqual(44); expect(h).toBeGreaterThanOrEqual(44); }
 });
 
 for (const w of [1280, 1440]) {

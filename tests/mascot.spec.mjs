@@ -1,10 +1,11 @@
-// 吉祥物（家裡小朋友的畫）檢查：首頁「小畫家的作品」介紹句旁站著她的 Q 版、下面三張作品；卡片右上角有人探頭；文章結尾、404 各放角色。
+// 吉祥物（家裡小朋友的畫）檢查：首頁站著她的 Q 版（平常在主視覺，畫排第一時在畫那一區的介紹句旁；src/data/layout.ts 的 HOST_IN_HERO）、「小畫家的作品」三張作品；卡片右上角有人探頭；文章結尾、404 各放角色。
 //   版面：Q 版只有一位、腳底在地面線附近、旁邊標明 AI 畫的、點擊範圍 ≥44px；三張作品都載入、不變形、有名稱與媒材
 //   互動：只有點擊才動；404 點珍珠旁邊一位 150ms 後跟著點頭；首頁載入 1 秒後只有珍珠揮一次、同一次瀏覽工作階段只揮一次
 //   reduced-motion：不起計時器、不建觀察者、點了也不動
 //   夜間：換 night 圖（白天不下載 night 圖）、不套濾鏡
 // 斷言一律「立刻量」：動作記在 MutationObserver 的紀錄裡（window.__log），不靠 toHaveCount(0)／not.toHaveClass 這類會自動重試的寫法抓「不該動」。
 import { test, expect } from '@playwright/test';
+import { HOST_IN_HERO } from '../src/data/layout.ts';
 import { freeze, hitRect, log, logInit, overlap, setMode, spy } from './helpers/mascot.mjs';
 
 const POST = '/blog/ai-butler-architecture/';
@@ -14,16 +15,26 @@ const NOT_FOUND = '/zz-not-here/';
 const gallery = (page) => page.locator('[data-home-gallery]');
 // 探頭的只露出上半身，下半身被卡片遮住：點露出來的地方（真人也只點得到那裡）
 const SEEN = { position: { x: 20, y: 14 } };
-const hostFig = (page) => gallery(page).locator('.ground .kfig');
+const host = (page) => page.locator('[data-home-host]');
+const hostFig = (page) => host(page).locator('.kfig');
+const contrast = (a, b) => {
+	const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => ((v = Number(v) / 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+	const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+	return (x + 0.05) / (y + 0.05);
+};
 const labels = (loc) => loc.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
-test('首頁介紹句旁：只有一位（Q 版珍珠）、是真按鈕、旁邊標明 AI 畫的；白天圖不 lazy、夜間圖 lazy', async ({ page }) => {
+test('首頁招呼小人：全頁只有一位（Q 版珍珠）、位置跟著區塊順序、是真按鈕、旁邊標明 AI 畫的；白天圖不 lazy、夜間圖 lazy', async ({ page }) => {
 	await page.goto('/');
 	const g = gallery(page);
 	await expect(g).toHaveCount(1);
 	await expect(g.getByRole('heading', { level: 2 })).toHaveText('小畫家的作品');
 	await expect(g.locator('.intro')).toHaveText('這些小人，都是我女兒珍珠畫的。');
-	await expect(g.locator('.note')).toHaveText('旁邊這位是珍珠的 Q 版，AI 照她的畫法畫的。');
-	await expect(g.locator('.kfig')).toHaveCount(1);
+	await expect(host(page)).toHaveCount(1);
+	await expect(page.locator('.kfig[data-mascot="p1"]'), '全頁恰好一個').toHaveCount(1);
+	await expect(page.locator(HOST_IN_HERO ? '.hero [data-home-host]' : '[data-home-gallery] [data-home-host]')).toHaveCount(1);
+	await expect(page.getByText('AI 照她的畫法畫的'), '說明跟著小人走，只有一句').toHaveCount(1);
+	await expect(host(page).locator('.note')).toHaveText('旁邊這位是珍珠的 Q 版，AI 照她的畫法畫的。');
+	await expect(host(page).locator('.kfig')).toHaveCount(1);
 	const b = hostFig(page);
 	await expect(b).toBeVisible();
 	expect(await b.evaluate((e) => [e.tagName, e.dataset.mascot, e.dataset.origin, e.getAttribute('aria-label')])).toEqual(['BUTTON', 'p1', 'imitation', '珍珠']);
@@ -34,7 +45,9 @@ test('首頁介紹句旁：只有一位（Q 版珍珠）、是真按鈕、旁邊
 });
 
 for (const vw of [1440, 1280, 760, 390, 320]) {
-	test(`首頁作品區 ${vw} 寬：Q 版在介紹句左邊、腳底貼線、三張作品同一排且載入不變形、文字不重疊、不橫向溢出`, async ({ page }) => {
+	test(`首頁作品區 ${vw} 寬：Q 版在說明左邊、腳底貼線、站在看得清楚的底色上，三張作品同一排且載入不變形、文字不重疊、不橫向溢出`, async ({ page }) => {
+		// 關掉換模式時的底色漸變，才不會量到轉到一半的顏色
+		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.setViewportSize({ width: vw, height: 900 });
 		await page.goto('/');
 		await gallery(page).locator('.works').scrollIntoViewIfNeeded();
@@ -44,12 +57,16 @@ for (const vw of [1440, 1280, 760, 390, 320]) {
 			const r = await page.evaluate(() => {
 				const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
 				const g = document.querySelector('[data-home-gallery]');
-				const img = [...g.querySelectorAll('.ground .kfig img')].find((i) => i.getClientRects().length);
-				const gr = g.querySelector('.ground'), cs = getComputedStyle(gr);
+				const ho = document.querySelector('[data-home-host]');
+				const img = [...ho.querySelectorAll('.kfig img')].find((i) => i.getClientRects().length);
+				const bgOf = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/^rgba\(.*, 0\)$/.test(c)) return c; } return 'rgb(255, 255, 255)'; };
+				const gr = ho.querySelector('.ground'), cs = getComputedStyle(gr);
 				return {
 					sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
 					img: box(img), ground: box(gr), bs: cs.borderBottomStyle, bw: parseFloat(cs.borderBottomWidth),
-					intro: box(g.querySelector('.intro')), note: box(g.querySelector('.note')),
+					intro: box(g.querySelector('.intro')), note: box(ho.querySelector('.note')),
+					host: box(ho), hero: box(document.querySelector('.hero')), btn: box(document.querySelector('.hero .btn')), lead: box(document.querySelector('.hero .lead')),
+					src: img.getAttribute('src'), noteColor: getComputedStyle(ho.querySelector('.note')).color, hostBg: bgOf(ho),
 					works: [...g.querySelectorAll('.works li')].map((li) => ({ li: box(li), paper: box(li.querySelector('.paper')), name: box(li.querySelector('b')), med: box(li.querySelector('small')), bg: getComputedStyle(li.querySelector('.paper')).backgroundColor, clip: li.querySelector('b').scrollWidth > li.querySelector('b').clientWidth + 1 })),
 					scene: [...g.querySelectorAll('.scene img')].map((i) => { const b = i.getBoundingClientRect(); return (b.width / b.height) / (i.naturalWidth / i.naturalHeight); }),
 					sceneBox: box(g.querySelector('.scene')),
@@ -57,12 +74,19 @@ for (const vw of [1440, 1280, 760, 390, 320]) {
 			});
 			const tag = `${vw} ${m}`;
 			expect(r.sw, tag + ' 橫向溢出').toBeLessThanOrEqual(r.cw);
-			expect(r.img.h, tag + ' Q 版高度').toBeGreaterThanOrEqual(80);
+			expect(r.img.h, tag + ' Q 版高度').toBeGreaterThanOrEqual(HOST_IN_HERO ? 70 : 80);
 			expect(Math.abs(r.img.b - r.ground.b), tag + ' 腳底離線').toBeLessThanOrEqual(12);
 			expect(r.bs).toBe('solid');
 			expect(r.bw).toBeGreaterThanOrEqual(1);
-			for (const x of [r.intro, r.note]) expect(x.l, tag + ' 文字在 Q 版右邊').toBeGreaterThanOrEqual(r.img.r);
-			expect(r.note.t, tag + ' 說明在介紹句下面').toBeGreaterThanOrEqual(r.intro.b - 0.5);
+			for (const x of HOST_IN_HERO ? [r.note] : [r.intro, r.note]) expect(x.l, tag + ' 文字在 Q 版右邊').toBeGreaterThanOrEqual(r.img.r);
+			expect(contrast(r.noteColor, r.hostBg), tag + ' 說明對底色').toBeGreaterThanOrEqual(4.5);
+			if (HOST_IN_HERO) {
+				expect(Math.min(...r.hostBg.match(/\d+/g).slice(0, 3).map(Number)), tag + ' 深綠底上要墊淺色紙').toBeGreaterThanOrEqual(150);
+				expect(r.src, tag + ' 淺色紙上用深色筆畫那張').toBe('/mascot/p1.webp');
+				expect(r.host.b, tag + ' 在主視覺裡').toBeLessThanOrEqual(r.hero.b);
+				if (vw > 760) expect(r.host.l, tag + ' 桌機在文字右邊').toBeGreaterThanOrEqual(r.lead.r);
+				else expect(r.host.t, tag + ' 手機在按鈕下面').toBeGreaterThanOrEqual(r.btn.b);
+			} else expect(r.note.t, tag + ' 說明在介紹句下面').toBeGreaterThanOrEqual(r.intro.b - 0.5);
 			expect(r.works.length).toBe(3);
 			for (const w of r.works) {
 				expect(Math.abs(w.paper.t - r.works[0].paper.t), tag + ' 同一排').toBeLessThanOrEqual(1);
@@ -188,8 +212,9 @@ test('自動揮手：使用者先點了任何角色就取消；珍珠不在可�
 	await logInit(q);
 	await freeze(q);
 	await q.goto('/');
-	const y = await q.getByRole('button', { name: '珍珠', exact: true }).evaluate((e) => e.getBoundingClientRect().top);
-	expect(y, '珍珠在視窗外').toBeGreaterThan(300);
+	// 小人在主視覺時一開頁就看得到，所以先捲到最底再等
+	await q.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+	await expect(q.getByRole('button', { name: '珍珠', exact: true }), '珍珠在視窗外').not.toBeInViewport();
 	await q.clock.runFor(3000);
 	await q.waitForTimeout(400);
 	expect(await log(q), '看不到就不揮').toEqual([]);
@@ -313,7 +338,7 @@ test('卡片探頭：手機不顯示', async ({ page }) => {
 });
 
 for (const m of MODES) {
-	test(`${m} 模式：顯示的圖是${m === 'night' ? ' night 版' : '白天版'}，沒有濾鏡、沒有白底框`, async ({ page }) => {
+	test(`${m} 模式：顯示的圖是${m === 'night' ? ' night 版（站在主視覺紙底上的那位除外）' : '白天版'}，沒有濾鏡、沒有白底框`, async ({ page }) => {
 		await page.addInitScript((m) => localStorage.setItem('readmode', m), m);
 		await page.goto('/');
 		await expect(page.locator('html')).toHaveAttribute('data-read', m);
@@ -322,11 +347,11 @@ for (const m of MODES) {
 		await page.waitForTimeout(400);
 		const r = await page.evaluate(() => {
 			const vis = [...document.querySelectorAll('.kfig img, header .mascot img')].filter((i) => i.getClientRects().length);
-			return vis.map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, f: getComputedStyle(i).filter, bg: getComputedStyle(i.parentElement).backgroundColor, bf: getComputedStyle(i).boxShadow }));
+			return vis.map((i) => ({ paper: !!i.closest('.hero [data-home-host]'), src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, f: getComputedStyle(i).filter, bg: getComputedStyle(i.parentElement).backgroundColor, bf: getComputedStyle(i).boxShadow }));
 		});
 		expect(r.length).toBe(3);
 		for (const i of r) {
-			expect(i.src.includes('/mascot/night/'), `${i.src}`).toBe(m === 'night');
+			expect(i.src.includes('/mascot/night/'), `${i.src}`).toBe(m === 'night' && !i.paper);
 			expect(i.ok, i.src + ' 載入成功').toBe(true);
 			expect(i.f).toBe('none');
 			expect(i.bf).toBe('none');
@@ -344,7 +369,7 @@ test('白天（紙張）整頁不下載任何 night 圖；切到夜間才下載'
 	await page.waitForTimeout(600);
 	expect(night, '白天沒有 night 請求').toEqual([]);
 	await setMode(page, 'night');
-	await expect.poll(() => new Set(night).size, { timeout: 5000 }).toBeGreaterThanOrEqual(3);
+	await expect.poll(() => new Set(night).size, { timeout: 5000 }).toBeGreaterThanOrEqual(HOST_IN_HERO ? 2 : 3);
 });
 
 test('頁尾有一句小字說明站上的小人來源（首頁與文章都有）', async ({ page }) => {
@@ -431,14 +456,14 @@ test('頁首小圖：三種閱讀模式都在、有尺寸、載入成功、不�
 		expect(r.day).toBe('eager');
 		expect(r.night).toBe('lazy');
 	}
-	for (const u of ['/', POST, '/blog/', '/about/', '/series/', '/works/']) {
+	for (const u of ['/', POST, '/blog/', '/series/', '/works/']) {
 		await page.goto(u);
 		expect(await page.locator('header .mascot img.kd').getAttribute('loading'), u).toBe('eager');
 	}
 });
 
 test('舊的向量吉祥物不再出現在任何頁面', async ({ page }) => {
-	for (const u of ['/', POST, '/blog/', '/about/', '/series/', '/works/']) {
+	for (const u of ['/', POST, '/blog/', '/series/', '/works/']) {
 		await page.goto(u);
 		expect(await page.locator('svg.mascot, [data-mood]').count(), u).toBe(0);
 	}
