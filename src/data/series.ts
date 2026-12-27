@@ -1,4 +1,4 @@
-// 文章系列。首頁「系列」、文章卡片的色塊封面與文章頁的 chip 都讀這裡。
+// 文章系列。文章列表的切換鈕、文章卡片的色塊封面與文章頁的 chip 都讀這裡。
 // 文章用 frontmatter 的 series 填系列 id（content.config.ts 的列舉要同步）。
 // 目前有 trunk、life；其他系列的名字和題目都還沒定，定案前不要放進來、也不要出現在畫面上。
 import type { IconKey } from '../components/icons';

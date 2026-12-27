@@ -21,7 +21,6 @@ export async function GET(context) {
 		'',
 		'## 其他頁面',
 		'',
-		`- [關於我](${abs('/about/')}): ${PAGE_DESC.about}`,
 		`- [鐵人賽](${abs('/series/')}): ${PAGE_DESC.series}`,
 		`- [成品](${abs('/works/')}): ${PAGE_DESC.works}`,
 		`- [權利聲明](${abs('/rights/')}): ${PAGE_DESC.rights}`,

@@ -3,6 +3,7 @@ import ConclusionMark from '../components/ConclusionMark.astro';
 import { conclusionOf } from '../lib/conclusion';
 import FormattedDate from '../components/FormattedDate.astro';
 import HomeGallery from '../components/HomeGallery.astro';
+import HomeHost from '../components/HomeHost.astro';
 import MascotPeek from '../components/MascotPeek.astro';
 import MoreLink from '../components/MoreLink.astro';
 import PostIcon from '../components/PostIcon.astro';
@@ -10,6 +11,7 @@ import PostThumb from '../components/PostThumb.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import { IRONMAN } from '../data/ironman';
+import { HOME_ORDER, HOME_POSTS, HOME_WORKS, HOST_IN_HERO } from '../data/layout';
 import { PEEK } from '../data/mascots';
 import { SERIES } from '../data/series';
 import { latestWorks } from '../data/works';
@@ -17,13 +19,9 @@ import Page from '../layouts/Page.astro';
 import { getPublishedPosts } from '../lib/posts';
 
 const posts = await getPublishedPosts();
-// 首頁每一塊只放一點，其餘用連結帶過去
-const latest = posts.slice(0, 3);
-const works = latestWorks().slice(0, 2);
-const first = posts[0];
-// 只列「有已發布文章」的系列
-const usedSeries = Object.values(SERIES).filter((s) => posts.some((p) => p.data.series === s.id));
-const countOf = (id: string) => posts.filter((p) => p.data.series === id).length;
+// 首頁每一塊只放一點，其餘用連結帶過去；順序與數量都在 src/data/layout.ts
+const latest = posts.slice(0, HOME_POSTS);
+const works = latestWorks().slice(0, HOME_WORKS);
 const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 ---
 
@@ -34,101 +32,110 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 				<h1>駱忠宇 Chung-Yu Luo</h1>
 				<p class="lead">{SITE_DESCRIPTION}</p>
 				<p class="btns">
-					<a class="btn" href={first ? `/blog/${first.id}/` : '/blog/'}>讀最新一篇</a>
-					<a class="btn ghost" href="/about/">關於我</a>
+					<a class="btn" href="#about">關於我</a>
 				</p>
 			</div>
+			{HOST_IN_HERO && <HomeHost />}
 		</div>
 	</section>
 
-	<HomeGallery />
-
-	<section class="sec">
-		<div class="wrap">
-			<div class="hd">
-				<h2>最新文章</h2>
-				{posts.length > 0 && <MoreLink href="/blog/">看全部文章</MoreLink>}
-			</div>
-			{
-				latest.length === 0 ? (
-					<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
-				) : (
-					<div class="cards">
-						{latest.map((post, i) => {
-							const s = post.data.series ? SERIES[post.data.series] : undefined;
-							return (
-								<div class="cell">
-								<a class="post" href={`/blog/${post.id}/`}>
-									<span class="cov" style={`--cover:${s?.cover ?? 'var(--acc)'}`}>
-										<PostIcon icon={post.data.icon} series={post.data.series} />
-									</span>
-									<span class="bd">
-										<ConclusionMark value={conclusionOf(post.data)} size="small" />
-										<small>
-											<FormattedDate date={post.data.pubDate} />
-											{s && ` · ${s.name}`}
-										</small>
-										<h3>{post.data.title}</h3>
-									</span>
-								</a>
-								{i === PEEK.cardIndex && <MascotPeek />}
-								</div>
-							);
-						})}
-					</div>
-				)
-			}
-		</div>
-	</section>
-
-	<section class="sec" data-home-works>
-		<div class="wrap">
-			<div class="hd">
-				<h2>成品</h2>
-				<MoreLink href="/works/">看全部成品</MoreLink>
-			</div>
-			<div class="series">
-				{works.map((w) => (
-					<a class="ser work" href={w.url} target="_blank" rel="noopener">
-						<PostThumb icon={w.icon} series={w.series} />
-						<div>
-							<b>{w.title}</b>
-							<p>{w.description}</p>
-							<span class="go">點開來看 →</span>
-						</div>
-					</a>
-				))}
-			</div>
-		</div>
-	</section>
-
-	<section class="sec">
-		<div class="wrap">
-			<h2>系列</h2>
-			<div class="series">
-				{
-					usedSeries.map((s) => (
-						<a class="ser" href={`/blog/?series=${s.id}`}>
-							<SeriesIcon icon={s.icon} size={44} />
-							<div>
-								<b>{s.name}</b>
-								<p>{s.blurb}</p>
-								<span class="go">看 {countOf(s.id)} 篇 →</span>
+	{
+		HOME_ORDER.map((k) => (
+			<div data-home-block={k}>
+				{k === 'posts' && (
+					<section class="sec">
+						<div class="wrap">
+							<div class="hd">
+								<h2>最新文章</h2>
+								{posts.length > 0 && <MoreLink href="/blog/">看全部文章</MoreLink>}
 							</div>
-						</a>
-					))
-				}
-				<a class="ser" href="/series/">
-					<SeriesIcon icon="flag" size={44} />
-					<div>
-						<b>鐵人賽</b>
-						<p>2026 年 8 月的 30 天連載，加三篇番外：在家裡 NAS 上架 AI 代理人的過程。</p>
-						<span class="go">看 {ironmanCount} 篇 →</span>
-					</div>
-				</a>
+							{
+								latest.length === 0 ? (
+									<p class="muted">第一批文章預計 2027 年 1 月底前上線。</p>
+								) : (
+									<div class="cards">
+										{latest.map((post, i) => {
+											const s = post.data.series ? SERIES[post.data.series] : undefined;
+											return (
+												<div class="cell">
+												<a class="post" href={`/blog/${post.id}/`}>
+													<span class="cov" style={`--cover:${s?.cover ?? 'var(--acc)'}`}>
+														<PostIcon icon={post.data.icon} series={post.data.series} />
+													</span>
+													<span class="bd">
+														<ConclusionMark value={conclusionOf(post.data)} size="small" />
+														<small>
+															<FormattedDate date={post.data.pubDate} />
+															{s && ` · ${s.name}`}
+														</small>
+														<h3>{post.data.title}</h3>
+													</span>
+												</a>
+												{i === PEEK.cardIndex && <MascotPeek />}
+												</div>
+											);
+										})}
+									</div>
+								)
+							}
+						</div>
+					</section>
+				)}
+				{k === 'works' && (
+					<section class="sec" data-home-works>
+						<div class="wrap">
+							<div class="hd">
+								<h2>成品</h2>
+								<MoreLink href="/works/">看全部成品</MoreLink>
+							</div>
+							<div class="series">
+								{works.map((w) => (
+									<a class="ser work" href={w.url} target="_blank" rel="noopener">
+										<PostThumb icon={w.icon} series={w.series} />
+										<div>
+											<b>{w.title}</b>
+											<p>{w.description}</p>
+											<span class="go">點開來看 →</span>
+										</div>
+									</a>
+								))}
+							</div>
+						</div>
+					</section>
+				)}
+				{k === 'art' && <HomeGallery showHost={!HOST_IN_HERO} />}
+				{k === 'about' && (
+					<section class="sec" id="about" aria-labelledby="h-about">
+						<div class="wrap">
+							<h2 id="h-about">關於我</h2>
+							<div class="about">
+								<p>我是駱忠宇（Chung-Yu Luo），做資訊工作。</p>
+								<p>2026 年開始，我在家裡 NAS 上架了一套 AI 代理人，幫我顧溫濕度、整理每天要注意的事、提醒行程。踩了不少雷，有一晚費用直接爆掉，後來才慢慢學會控成本。</p>
+								<p>我不是 AI 專家，就是看到、聽到什麼做法，就拿去跟 AI 聊：要不要用？是不是其實已經有了，只是不夠細？還是乾脆不做？</p>
+								<p>對我來說，這算是給自己的挑戰，跟 AI 一起做、一起學。這裡的東西是 Claude 陪我整理、記下來的練習過程，放上來順便分享。</p>
+							</div>
+						</div>
+					</section>
+				)}
+				{k === 'ironman' && (
+					<section class="sec" aria-label="鐵人賽">
+						<div class="wrap">
+							<div class="series">
+								<a class="ser" href="/series/">
+									<SeriesIcon icon="flag" size={44} />
+									<div>
+										<b>鐵人賽</b>
+										<p>2026 年 8 月的 30 天連載，加三篇番外：在家裡 NAS 上架 AI 代理人的過程。</p>
+										<span class="go">看 {ironmanCount} 篇 →</span>
+									</div>
+								</a>
+							</div>
+						</div>
+					</section>
+				)}
 			</div>
-		</div>
-	</section>
+		))
+	}
 </Page>
 
 <style>
@@ -141,6 +148,16 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 		background: var(--hero);
 		color: var(--heroInk);
 		padding-block: clamp(28px, 5vw, 64px);
+	}
+	.hero-in {
+		display: grid;
+		gap: 20px 40px;
+		align-items: center;
+	}
+	@media (min-width: 761px) {
+		.hero-in {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
 	}
 	.hero h1 {
 		margin: 0;
@@ -170,12 +187,6 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 	.btn:hover {
 		text-decoration: none;
 		filter: brightness(1.06);
-	}
-	.btn.ghost {
-		background: transparent;
-		color: inherit;
-		border: 1.5px solid currentColor;
-		font-weight: 500;
 	}
 	.hero :focus-visible {
 		outline-color: var(--acc2);
@@ -233,6 +244,10 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 		width: 108px;
 	}
 	@media (min-width: 700px) {
+		/* 桌機只有兩張卡、比較寬：封面壓矮一點，不要整片色塊 */
+		.cov {
+			aspect-ratio: 5 / 2;
+		}
 		.cov :global(.post-icon) {
 			width: 88px;
 		}
@@ -248,6 +263,12 @@ const ironmanCount = IRONMAN.filter((d) => d.title && d.url).length;
 		margin: 6px 0 0;
 		font-size: 1.1rem;
 		line-height: 1.45;
+	}
+	.about {
+		max-width: var(--measure);
+	}
+	.about p:last-child {
+		margin-bottom: 0;
 	}
 	.series {
 		display: grid;

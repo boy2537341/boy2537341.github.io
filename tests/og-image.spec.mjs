@@ -21,6 +21,8 @@ function walk(dir) {
 }
 const pages = walk('dist')
 	.filter((f) => f.endsWith('.html'))
+	// 舊網址的轉址頁沒有分享卡片，不算
+	.filter((f) => !readFileSync(f, 'utf8').includes('http-equiv="refresh"'))
 	.map((f) => ({ file: f, path: '/' + relative('dist', f).replace(/\\/g, '/').replace(/index\.html$/, '').replace(/\.html$/, '') }));
 const unescape = (s) => s.replace(/&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (_m, e) => {
 	if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));

@@ -35,8 +35,9 @@ function writeAsPosts() {
 	w('zz-as-notz.md', post({ title: q('ZZ 無時區時間'), pubDate: '2026-12-10T23:30:00' }));
 	w('zz-as-slugged.md', post({ title: q('ZZ slug 覆寫'), pubDate: '2026-12-04', slug: 'zz-as-custom' }));
 	w('ZZ-As-Upper.md', post({ title: q('ZZ 檔名大寫'), pubDate: '2026-12-05' }));
-	w('zz-as-life.md', post({ title: q('ZZ 生活類'), pubDate: '2026-12-27', series: 'life', conclusion: 'adopt' }));
-	w('zz-as-eval.md', post({ title: q('ZZ 評估類'), pubDate: '2026-12-26', conclusion: 'adopt' }));
+	// 首頁只放最新 2 篇：這兩篇的日期要比任何真實文章都新，才一定會出現在首頁
+	w('zz-as-life.md', post({ title: q('ZZ 生活類'), pubDate: '2099-01-02', series: 'life', conclusion: 'adopt' }));
+	w('zz-as-eval.md', post({ title: q('ZZ 評估類'), pubDate: '2099-01-01', conclusion: 'adopt' }));
 	w('zz-as-nest/sub/index.md', post({ title: q('ZZ 巢狀目錄'), pubDate: '2026-12-06' }));
 }
 function removeAsPosts() {

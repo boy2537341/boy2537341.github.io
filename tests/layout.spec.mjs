@@ -5,7 +5,7 @@
 // 頁面清單從 dist/ 的 HTML 檔自動產生，新文章不用另外登記。
 
 import { test, expect } from '@playwright/test';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 function walk(dir) {
@@ -20,6 +20,8 @@ function walk(dir) {
 
 const pages = walk('dist')
 	.filter((f) => f.endsWith('.html'))
+	// 舊網址的轉址頁（只有自動跳轉，沒有版面也沒有分享卡片）不算
+	.filter((f) => !readFileSync(f, 'utf8').includes('http-equiv="refresh"'))
 	.map((f) => '/' + relative('dist', f).replace(/\\/g, '/').replace(/index\.html$/, '').replace(/\.html$/, ''));
 
 const WIDTHS = [360, 390, 1280];

@@ -11,6 +11,8 @@ const LASTMOD = postDates();
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://chungyuluo.com',
+	// 「關於」併進首頁，舊網址帶到首頁那一區（靜態網站：建置時產出一頁自動跳轉）
+	redirects: { '/about/': '/#about' },
 	integrations: [
 		mdx(),
 		sitemap({

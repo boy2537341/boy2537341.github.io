@@ -44,7 +44,7 @@ const ogImage =
 			? { url: new URL(autoOgPath(ogArticleId), Astro.site), width: 1200, height: 630, alt: ogTitle }
 			: { url: new URL(DEFAULT_OG_PATH, Astro.site), width: 1200, height: 630, alt: `${SITE_TITLE}：以前只能用想的事，現在跟 AI 動手做就對了。` }; // 替代文字＝圖上的字
 const isArticle = publishedTime instanceof Date;
-const aboutURL = new URL('/about/', Astro.site);
+const aboutURL = new URL('/#about', Astro.site);
 // 文章頁的結構化資料（schema.org BlogPosting）：搜尋引擎與 AI 搜尋讀得到標題、日期、作者、三句摘要
 const jsonLd = isArticle
 	? JSON.stringify({

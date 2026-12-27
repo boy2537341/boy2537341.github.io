@@ -1,9 +1,15 @@
 ---
-// 首頁「小畫家的作品」：主視覺與最新文章中間獨立一區。介紹句旁邊站著她的 Q 版（點了會動，互動共用 src/scripts/kid.ts），下面三張作品，再連到角色頁（其餘的畫在那一頁的輪播）。
+// 首頁「小畫家的作品」：獨立一區，排第幾個由 src/data/layout.ts 決定。介紹句、三張作品，再連到角色頁（其餘的畫在那一頁的輪播）。
+// 這一區排在最上面時（showHost），介紹句旁邊站著她的 Q 版（點了會動，互動共用 src/scripts/kid.ts）；其他時候 Q 版和它的說明搬到主視覺（HomeHost.astro）。
 // 內容全在 src/data/mascots.ts 的 HOME_GALLERY。作品只放她畫的（origin＝kid）；Q 版是 AI 照她的畫法畫的，旁邊一定要標明。
 // 作品一律放在固定的紙色上、用原色圖，三種閱讀模式都看得清楚黑色筆跡。
 import { CHARACTERS_PATH, HOME_GALLERY, HOME_SCENE, getMascot, sceneLayers } from '../data/mascots';
 import Fig from './Fig.astro';
+interface Props {
+	/** 介紹句旁邊要不要站 Q 版 */
+	showHost?: boolean;
+}
+const { showHost = false } = Astro.props;
 const { title, intro, host, works } = HOME_GALLERY;
 const layers = sceneLayers();
 ---
@@ -11,13 +17,17 @@ const layers = sceneLayers();
 <section class="kidsec" aria-labelledby="h-kid-gallery" data-home-gallery>
 	<div class="wrap">
 		<h2 id="h-kid-gallery">{title}</h2>
-		<div class="host">
-			<div class="ground"><Fig id={host.id} h={host.h} hm={host.hm} foot={host.foot} first eager /></div>
-			<div class="say">
-				<p class="intro">{intro}</p>
-				<p class="note">{host.note}</p>
+		{showHost ? (
+			<div class="host" data-home-host>
+				<div class="ground"><Fig id={host.id} h={host.h} hm={host.hm} foot={host.foot} first eager /></div>
+				<div class="say">
+					<p class="intro">{intro}</p>
+					<p class="note">{host.note}</p>
+				</div>
 			</div>
-		</div>
+		) : (
+			<p class="intro alone">{intro}</p>
+		)}
 		<ul class="works">
 			{works.map((w) => {
 				const m = w.id ? getMascot(w.id) : undefined;
@@ -77,6 +87,9 @@ const layers = sceneLayers();
 	.intro {
 		margin: 0;
 		font-size: 1.15rem;
+	}
+	.intro.alone {
+		margin: 4px 0 14px;
 	}
 	.note {
 		margin: 4px 0 0;

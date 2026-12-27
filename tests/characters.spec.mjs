@@ -189,20 +189,80 @@ test('點擊範圍：每個角色 ≥44×44、彼此不蓋住（桌機與手機�
 	}
 });
 
-test('頁尾小字那一段：珍珠和酪梨的小圖明顯比原作小', async ({ page }) => {
-	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await page.goto(PATH);
-	await expect(page.locator('[data-note]')).toContainText('珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
-	const m = await page.evaluate(() => {
-		const hs = (sel) => [...document.querySelectorAll(sel)].map((i) => i.getBoundingClientRect().height);
-		return { note: hs('[data-note] img.kd'), orig: hs('.row img.kd') };
+// 走、搖、跳會離開原地：窄螢幕最左、最右的角色也不能走出畫面（body 有 overflow-x: clip，走出去不會有捲軸，只會被切掉，所以要量框）
+for (const vw of [320, 360, 390, 414]) {
+	test(`點到時不走出畫面 ${vw}：每個角色（含每一排最左、最右）反應全程都在畫面內，頁面不變寬`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.goto(PATH);
+		await page.evaluate(() => document.querySelectorAll('img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }));
+		await page.waitForFunction(() => [...document.querySelectorAll('.kfig img')].filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0));
+		const out = [];
+		let n = 0;
+		for (const b of await page.locator('.gal .kfig').all()) {
+			await b.click();
+			// 點下去真的在播的那段動畫，停住後從頭到尾撥 60 個時間點量圖框
+			const r = await b.evaluate((k) => {
+				const W = document.documentElement.clientWidth;
+				const anims = k.getAnimations({ subtree: true });
+				anims.forEach((a) => a.pause());
+				const imgs = [...k.querySelectorAll('img')].filter((i) => i.getClientRects().length);
+				const cs = getComputedStyle(k);
+				const kb = k.getBoundingClientRect();
+				const mg = parseFloat(cs.overflowClipMargin) || 0;
+				let l = Infinity, right = -Infinity, over = 0;
+				for (let s = 0; s < 60; s++) {
+					anims.forEach((a) => (a.currentTime = (a.effect.getComputedTiming().duration * s) / 60));
+					for (const i of imgs) {
+						const q = i.getBoundingClientRect();
+						// 會裁掉自己超出部分的按鈕（火箭魚）：只算看得到的
+						const clip = cs.overflowX === 'clip';
+						l = Math.min(l, clip ? Math.max(q.left, kb.left - mg) : q.left);
+						right = Math.max(right, clip ? Math.min(q.right, kb.right + mg) : q.right);
+					}
+					over = Math.max(over, document.documentElement.scrollWidth - W);
+				}
+				const names = anims.map((a) => a.animationName);
+				anims.forEach((a) => a.finish());
+				return { id: k.dataset.mascot, names, l, right, over, W };
+			});
+			n++;
+			expect(r.names.filter((x) => !x.startsWith('i-')).length, `${r.id} 點了有反應`).toBeGreaterThan(0);
+			if (r.l < 0 || r.right > r.W || r.over > 0) out.push(`${r.id} 左 ${r.l.toFixed(1)} 右 ${(r.W - r.right).toFixed(1)} 變寬 ${r.over}`);
+		}
+		expect(n).toBe(SECTIONS.reduce((a, s) => a + s.ids.length, 0) + GALLERY_NOTE.ids.length);
+		expect(out).toEqual([]);
 	});
-	expect(m.note.length).toBe(2);
-	// 原作裡有本來就矮的（火箭魚、眼鏡、愛心），拿中間值比
-	const mid = [...m.orig].sort((a, b) => a - b)[m.orig.length >> 1];
-	expect(Math.max(...m.note)).toBeLessThan(mid * 0.7);
-	expect(await page.locator('[data-note] .kfig').evaluateAll((els) => els.map((e) => e.dataset.mascot))).toEqual(GALLERY_NOTE.ids);
-});
+}
+
+for (const vw of [1280, 390]) {
+	test(`頁尾小字那一段 ${vw}：珍珠和酪梨的小圖固定約 52px 高、比最矮的原作矮，站在所有原作下面、說明文字左邊`, async ({ page }) => {
+		await page.setViewportSize({ width: vw, height: 900 });
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.goto(PATH);
+		await expect(page.locator('[data-note]')).toContainText('珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
+		expect(await page.locator('[data-note] .kfig').evaluateAll((els) => els.map((e) => e.dataset.mascot))).toEqual(GALLERY_NOTE.ids);
+		const m = await page.evaluate(() => {
+			const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; };
+			const all = (sel) => [...document.querySelectorAll(sel)].map(box);
+			return { figs: all('[data-note] img.kd'), orig: all('.row img.kd'), row: all('.row'), text: box(document.querySelector('[data-note] > span:last-child')), next: box(document.querySelector('p[data-next]')), note: box(document.querySelector('[data-note]')) };
+		});
+		expect(m.figs.length).toBe(2);
+		for (const f of m.figs) {
+			// 規格 52px（手機、桌機同一個高度），上下各留 4px
+			expect(f.h, '小圖高度').toBeGreaterThanOrEqual(48);
+			expect(f.h, '小圖高度').toBeLessThanOrEqual(56);
+			// 手機整區縮小後，本來就矮的原作（火箭魚、眼鏡、愛心）比 52px 還矮，只在桌機比
+			if (vw === 1280) expect(f.h, '比最矮的原作矮').toBeLessThan(Math.min(...m.orig.map((o) => o.h)));
+			expect(f.t, '在所有原作下面').toBeGreaterThan(Math.max(...m.row.map((o) => o.b)));
+			expect(f.t, '在頁尾小字那一段裡').toBeGreaterThanOrEqual(m.note.t);
+			expect(f.b, '在下一篇連結上面').toBeLessThan(m.next.t);
+			expect(f.r, '在說明文字左邊').toBeLessThanOrEqual(m.text.l);
+			expect(f.l).toBeGreaterThanOrEqual(m.note.l);
+		}
+		expect(m.figs[0].r, '兩張並排不疊').toBeLessThanOrEqual(m.figs[1].l);
+		expect(Math.abs(m.figs[0].b - m.figs[1].b), '腳底同高').toBeLessThanOrEqual(1);
+	});
+}
 
 test('入口：首頁作品區下面有文字連結（桌機與手機都在、≥44px 高、點得到）；頁尾那句的「家裡的小朋友畫的」連過來；主導覽列沒有它', async ({ page }) => {
 	for (const vw of [1280, 390]) {
