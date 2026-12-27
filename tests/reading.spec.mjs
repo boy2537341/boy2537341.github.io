@@ -231,7 +231,7 @@ test('架構總覽圖跟著閱讀模式換色：三種模式下底色各不相�
 for (const m of MODES) {
 	test(`鐵人賽地圖 ${m}：寫完的格子整格上色、選中格換色，數字對格子底色對比都 ≥4.5`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await page.goto('/');
+		await page.goto('/series/');
 		await setMode(page, m);
 		const c = await page.evaluate(() => {
 			const cs = (el) => getComputedStyle(el);
@@ -321,7 +321,7 @@ test('閱讀時間把架構圖底下列出來的元件名稱與一句說明也�
 
 test('鐵人賽地圖在 360 寬每格至少 44×44', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto('/');
+	await page.goto('/series/');
 	const sizes = await page.locator('[data-series-map] a.cell').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
 	expect(sizes.length).toBeGreaterThanOrEqual(30);
 	for (const [w, h] of sizes) { expect(w).toBeGreaterThanOrEqual(44); expect(h).toBeGreaterThanOrEqual(44); }

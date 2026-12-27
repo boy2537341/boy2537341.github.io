@@ -15,11 +15,14 @@ document.querySelectorAll<HTMLElement>('[data-art-carousel]').forEach((root) => 
 	let inView = false;
 	let hover = false;
 	let timer = 0;
+	// 按鈕、鍵盤或自動播放叫的捲動還沒到位（at 是目的地）
+	let seeking = false;
 
 	const go = (i: number) => {
 		const to = (i + n) % n;
 		const near = Math.abs(to - at) === 1;
 		at = to;
+		seeking = true;
 		count.textContent = `${at + 1}／${n}`;
 		track.scrollTo({ left: at * track.clientWidth, behavior: near && !mq.matches ? 'smooth' : 'instant' });
 	};
@@ -62,8 +65,15 @@ document.querySelectorAll<HTMLElement>('[data-art-carousel]').forEach((root) => 
 		go(to);
 	});
 	// 手指滑動或 Tab 進畫裡造成的換張：停下來後把張數對回來
+	// 自己動手捲了，就不再認原本的目的地
+	for (const type of ['pointerdown', 'touchstart', 'wheel', 'focusin'])
+		track.addEventListener(type, () => (seeking = false), { passive: true });
 	track.addEventListener('scrollend', () => {
-		at = Math.round(track.scrollLeft / track.clientWidth);
+		const here = Math.round(track.scrollLeft / track.clientWidth);
+		// 連按時，上一次捲動的結束事件會晚到；還沒到目的地就不能拿現在的位置蓋掉張數
+		if (seeking && here !== at) return;
+		seeking = false;
+		at = here;
 		count.textContent = `${at + 1}／${n}`;
 	});
 	track.addEventListener('pointerenter', (e) => (hover = e.pointerType === 'mouse'));

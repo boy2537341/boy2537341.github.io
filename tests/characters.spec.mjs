@@ -1,10 +1,10 @@
 // 「小畫家的角色」頁（/characters/）：家裡的小朋友畫的所有角色，分區由 src/data/mascots.ts 的 GALLERY 決定。
 //   頁面存在、每區角色數與資料一致、每個角色是真按鈕有名稱有寬高、點了有動畫類別且播完清掉、
-//   載入後沒有任何自動動畫（不起計時器）、reduce 時全不動、夜間換 night 圖、390 寬不橫向捲動、入口連結點得到、進 sitemap。
+//   平常的循環動作是純 CSS（JS 不起計時器、不自己掛類別）、reduce 時全不動、夜間換 night 圖、390 寬不橫向捲動、入口連結點得到、進 sitemap。
 // 「不該動」一律立刻量（動作紀錄），不用會自動重試到動畫播完才過的斷言。
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_NOTE, HOME_GALLERY, getMascot } from '../src/data/mascots.ts';
+import { GALLERY, GALLERY_INTRO, GALLERY_MAX_H, GALLERY_MOVES, GALLERY_NOTE, HOME_GALLERY, getMascot } from '../src/data/mascots.ts';
 import { freeze, hitRect, log, logInit, overlap, setMode, spy } from './helpers/mascot.mjs';
 
 const PATH = '/characters/';
@@ -13,14 +13,14 @@ const SECTIONS = GALLERY.filter((s) => s.ids);
 const CAP = (id) => getMascot(id).caption;
 const sceneGo = (page) => page.evaluate(() => document.querySelectorAll('[data-kid-scene] .go').length);
 
-test('頁面存在：標題、開頭一句、七個角色分區加整張畫（小標與一句話照資料、順序固定）', async ({ page }) => {
+test('頁面存在：標題、開頭一句、十個角色分區加整張畫（小標與一句話照資料、順序固定）', async ({ page }) => {
 	const res = await page.goto(PATH);
 	expect(res.status()).toBe(200);
 	await expect(page).toHaveTitle(/小畫家的角色/);
 	await expect(page.locator('h1')).toHaveText('小畫家的角色');
 	await expect(page.locator('.lead')).toHaveText(GALLERY_INTRO);
 	expect(GALLERY_INTRO).toBe('這些角色都是家裡的小朋友畫的。點一下，他們會動。');
-	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '企鵝和雪人', '小動物們', '她的一張畫']);
+	expect(await page.locator('.grp h2').allTextContents()).toEqual(['蠟筆家族', '亮粉家族', '白板上的朋友', '兔子們', '新來的朋友', '企鵝和雪人', '小動物們', '花和天空', '愛心城堡', '三角形和機器人', '她的一張畫']);
 	expect(await page.locator('.grp .blurb').allTextContents()).toEqual(GALLERY.map((s) => s.blurb));
 });
 
@@ -39,11 +39,11 @@ test('每一區的角色數與順序和資料檔一致；整張畫只在「她�
 test('每個角色都是真按鈕、aria-label 是圖說、圖有 width／height 且 alt 為空；首區白天圖不 lazy、其餘 lazy；夜間圖都 lazy', async ({ page }) => {
 	await page.goto(PATH);
 	for (const s of SECTIONS) {
-		const r = await page.locator(`[data-section="${s.id}"] .kfig`).evaluateAll((els) => els.map((e) => ({ tag: e.tagName, label: e.getAttribute('aria-label'), imgs: [...e.querySelectorAll('img')].map((i) => ({ c: i.className, w: Number(i.getAttribute('width')), h: Number(i.getAttribute('height')), alt: i.getAttribute('alt'), lazy: i.loading, ok: i.className !== 'kd' || (i.complete && i.naturalWidth > 0) })) })));
+		const r = await page.locator(`[data-section="${s.id}"] .kfig`).evaluateAll((els) => els.map((e) => ({ tag: e.tagName, layered: !!e.querySelector('.lay'), label: e.getAttribute('aria-label'), imgs: [...e.querySelectorAll('img')].map((i) => ({ c: i.className, w: Number(i.getAttribute('width')), h: Number(i.getAttribute('height')), alt: i.getAttribute('alt'), lazy: i.loading, ok: i.className !== 'kd' || (i.complete && i.naturalWidth > 0) })) })));
 		expect(r.map((x) => x.label), s.id).toEqual(s.ids.map(CAP));
 		for (const x of r) {
 			expect(x.tag).toBe('BUTTON');
-			expect(x.imgs.length, x.label).toBe(2);
+			expect(x.imgs.length, x.label).toBe(x.layered ? 4 : 2);
 			for (const i of x.imgs) {
 				expect(i.w > 0 && i.h > 0, `${x.label} 寬高`).toBe(true);
 				expect(i.alt).toBe('');
@@ -64,12 +64,12 @@ test('點擊：有動畫類別、播完清掉；每個角色都試過', async ({
 		const b = page.locator(`.kfig[data-mascot="${id}"]`);
 		await b.scrollIntoViewIfNeeded();
 		await b.click();
-		const want = getMascot(id).anim ?? 'go';
+		const want = GALLERY_MOVES[id];
 		expect(await b.evaluate((e, c) => e.classList.contains(c), want), `${id} 點了立刻有 ${want}`).toBe(true);
-		expect(await b.locator('.in').evaluate((e) => getComputedStyle(e).animationName), id).not.toBe('none');
+		expect(await b.evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => a.animationName.startsWith('r-')).length), `${id} 沒有反應動畫`).toBeGreaterThan(0);
 	}
 	expect((await log(page)).length, '每個角色一筆，沒有人被牽動').toBe(ids.length);
-	await expect(page.locator('.kfig.go, .kfig.nod, .kfig.hi')).toHaveCount(0, { timeout: 5000 });
+	await expect(page.locator('.kfig:is(.go, .nod, .hi, [class*="mv-"])')).toHaveCount(0, { timeout: 5000 });
 });
 
 test('整張畫那一區：點人會動、播完清掉（互動照舊）', async ({ page }) => {
@@ -81,7 +81,7 @@ test('整張畫那一區：點人會動、播完清掉（互動照舊）', async
 	await expect.poll(() => sceneGo(page), { timeout: 5000 }).toBe(0);
 });
 
-test('載入後沒有任何自動動畫：停住時鐘走兩分鐘也沒有動作、沒有 1 秒／150ms 計時器、不盯小人', async ({ page }) => {
+test('載入後 JS 不自己掛動作：停住時鐘走兩分鐘也沒有動作類別、沒有 1 秒／150ms 計時器、不盯小人', async ({ page }) => {
 	await logInit(page);
 	await freeze(page);
 	await spy(page);
@@ -124,7 +124,7 @@ for (const m of MODES) {
 		// 角色變多了，固定等 800ms 偶爾不夠：等顯示中的圖都載完再量（載不到的 complete 也是 true，下面的 ok 照樣抓得到）
 		await page.waitForFunction(() => [...document.querySelectorAll('.kfig img')].filter((i) => i.getClientRects().length).every((i) => i.complete));
 		const r = await page.evaluate(() => [...document.querySelectorAll('.kfig img')].filter((i) => i.getClientRects().length).map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, f: getComputedStyle(i).filter })));
-		expect(r.length).toBe(SECTIONS.reduce((a, s) => a + s.ids.length, 0) + 2);
+		expect(r.length).toBe(SECTIONS.reduce((a, s) => a + s.ids.length, 0) + 2 + SECTIONS.flatMap((s) => s.ids).filter((id) => getMascot(id).part).length);
 		for (const i of r) {
 			expect(i.src.includes('/mascot/night/'), i.src).toBe(m === 'night');
 			expect(i.ok, i.src).toBe(true);
@@ -148,6 +148,8 @@ test('白天這一頁不下載 night 圖；切到夜間才下載', async ({ page
 for (const [name, vw, max] of [['桌機', 1280, GALLERY_MAX_H.desktop], ['手機 390', 390, GALLERY_MAX_H.phone], ['手機 320', 320, GALLERY_MAX_H.phone]]) {
 	test(`${name}：不橫向捲動、單一角色高度 ≤${max}px、同一區同一個縮放倍率、腳底在自己那條線上`, async ({ page }) => {
 		await page.setViewportSize({ width: vw, height: 900 });
+		// 量版面用靜止的樣子（循環動作的範圍另在 flow.spec.mjs 逐格量）
+		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.goto(PATH);
 		for (const m of MODES) {
 			await setMode(page, m);
@@ -188,6 +190,7 @@ test('點擊範圍：每個角色 ≥44×44、彼此不蓋住（桌機與手機�
 });
 
 test('頁尾小字那一段：珍珠和酪梨的小圖明顯比原作小', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto(PATH);
 	await expect(page.locator('[data-note]')).toContainText('珍珠和酪梨不是她畫的，是照她的畫法另外畫的。');
 	const m = await page.evaluate(() => {
@@ -195,7 +198,9 @@ test('頁尾小字那一段：珍珠和酪梨的小圖明顯比原作小', async
 		return { note: hs('[data-note] img.kd'), orig: hs('.row img.kd') };
 	});
 	expect(m.note.length).toBe(2);
-	expect(Math.max(...m.note)).toBeLessThan(Math.min(...m.orig) * 0.7);
+	// 原作裡有本來就矮的（火箭魚、眼鏡、愛心），拿中間值比
+	const mid = [...m.orig].sort((a, b) => a - b)[m.orig.length >> 1];
+	expect(Math.max(...m.note)).toBeLessThan(mid * 0.7);
 	expect(await page.locator('[data-note] .kfig').evaluateAll((els) => els.map((e) => e.dataset.mascot))).toEqual(GALLERY_NOTE.ids);
 });
 
@@ -224,18 +229,11 @@ test('入口：首頁作品區下面有文字連結（桌機與手機都在、�
 	await expect(page).toHaveURL(/\/characters\/$/);
 });
 
-test('新角色標出自哪張畫；首頁新畫區下面的連結連到角色頁的「企鵝和雪人」', async ({ page }) => {
+test('新角色標出自哪張畫', async ({ page }) => {
 	await page.goto(PATH);
 	await expect(page.locator('.cell', { has: page.locator('[data-mascot="s01"]') }).locator('.from')).toHaveText('出自《烏龜》');
-	expect(await page.locator('.from').count()).toBe(24);
-	for (const vw of [1280, 390]) {
-		await page.setViewportSize({ width: vw, height: 900 });
-		await page.goto('/');
-		const a = page.getByRole('link', { name: '看新畫裡走出來的角色 →' });
-		expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
-		await a.click();
-		await expect(page).toHaveURL(/\/characters\/#h-penguin$/);
-	}
+	await expect(page.locator('.cell', { has: page.locator('[data-mascot="s28"]') }).locator('.from')).toHaveText('出自另一張畫');
+	expect(await page.locator('.from').count()).toBe(50);
 });
 
 // 輪播：第一張是會動的整張畫，後面 16 張整幅
@@ -279,6 +277,37 @@ test('輪播鍵盤：左右鍵換張、End 到最後、Home 回第一張', async
 		await expect(count, k).toHaveText(want);
 	}
 	await expect.poll(() => at(page)).toBeCloseTo(0, 1);
+});
+
+test('輪播連按：上一次捲動晚到的結束事件不會把張數改回去；自己捲的照樣對得上', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto(PATH);
+	const count = car(page).locator('[data-count]');
+	const track = car(page).locator('[data-track]');
+	// 剛按完、畫面還沒動的時候補一個結束事件，重現連按時晚到的那一個
+	const seen = await car(page).evaluate((root) => {
+		const next = root.querySelector('[data-next]');
+		const text = () => root.querySelector('[data-count]').textContent;
+		next.click();
+		root.querySelector('[data-track]').dispatchEvent(new Event('scrollend'));
+		const first = text();
+		next.click();
+		return [first, text()];
+	});
+	expect(seen).toEqual(['2／17', '3／17']);
+	await expect.poll(() => at(page)).toBeCloseTo(2, 1);
+	await expect(count).toHaveText('3／17');
+	// 用滑鼠滾輪（觸控板）自己往後捲一張
+	await track.hover();
+	await page.mouse.wheel(await track.evaluate((t) => t.clientWidth), 0);
+	await expect(count).toHaveText('4／17');
+	// 按 Home 時本來就在第一張（不會捲、沒有結束事件），之後自己捲仍要對得上
+	await track.press('Home');
+	await expect.poll(() => at(page)).toBeCloseTo(0, 1);
+	await track.press('Home');
+	await track.hover();
+	await page.mouse.wheel(await track.evaluate((t) => t.clientWidth), 0);
+	await expect(count).toHaveText('2／17');
 });
 
 test('輪播自動播放：看得到才走、按暫停就停、再按繼續；自己翻過也停', async ({ page }) => {

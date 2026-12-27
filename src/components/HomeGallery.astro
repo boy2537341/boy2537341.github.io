@@ -1,10 +1,10 @@
 ---
-// 首頁「小畫家的作品」：主視覺與最新文章中間獨立一區。介紹句旁邊站著她的 Q 版（點了會動，互動共用 src/scripts/kid.ts），下面三張作品，再連到全部。
+// 首頁「小畫家的作品」：主視覺與最新文章中間獨立一區。介紹句旁邊站著她的 Q 版（點了會動，互動共用 src/scripts/kid.ts），下面三張作品，再連到角色頁（其餘的畫在那一頁的輪播）。
 // 內容全在 src/data/mascots.ts 的 HOME_GALLERY。作品只放她畫的（origin＝kid）；Q 版是 AI 照她的畫法畫的，旁邊一定要標明。
 // 作品一律放在固定的紙色上、用原色圖，三種閱讀模式都看得清楚黑色筆跡。
 import { CHARACTERS_PATH, HOME_GALLERY, HOME_SCENE, getMascot, sceneLayers } from '../data/mascots';
 import Fig from './Fig.astro';
-const { title, intro, host, works, more } = HOME_GALLERY;
+const { title, intro, host, works } = HOME_GALLERY;
 const layers = sceneLayers();
 ---
 
@@ -41,21 +41,6 @@ const layers = sceneLayers();
 			})}
 		</ul>
 		<p class="all"><a href={CHARACTERS_PATH}>看她全部的作品 →</a></p>
-		<details class="more">
-			<summary>再看 {more.length} 張新畫</summary>
-			<ul class="more-works">
-				{more.map((w) => (
-					<li>
-						<div class="paper">
-							<img src={w.src} width={w.w} height={w.h} alt={`${w.name}，${w.medium}`} loading="lazy" decoding="async" />
-						</div>
-						<b>{w.name}</b>
-						<small>{w.medium}</small>
-					</li>
-				))}
-			</ul>
-		</details>
-		<p class="all"><a href={`${CHARACTERS_PATH}#h-penguin`}>看新畫裡走出來的角色 →</a></p>
 	</div>
 </section>
 <script>
@@ -97,51 +82,6 @@ const layers = sceneLayers();
 		margin: 4px 0 0;
 		color: var(--soft);
 		font-size: 0.88rem;
-	}
-	.more summary {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		min-height: 44px;
-		border: 1px solid var(--line);
-		border-radius: 10px;
-		cursor: pointer;
-		list-style: none;
-	}
-	.more summary::-webkit-details-marker {
-		display: none;
-	}
-	.more summary::after {
-		content: '▾';
-	}
-	.more[open] summary::after {
-		content: '▴';
-	}
-	.more-works {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 16px;
-		margin: 16px 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.more-works li {
-		min-width: 0;
-	}
-	.more-works .paper {
-		padding: 6px;
-	}
-	.more-works b,
-	.more-works small {
-		display: block;
-		line-height: 23px;
-	}
-	.more-works b {
-		font-size: 0.95rem;
-	}
-	.more-works small {
-		color: var(--soft);
 	}
 	.works {
 		display: grid;
@@ -227,19 +167,6 @@ const layers = sceneLayers();
 		}
 		.works {
 			gap: 10px;
-		}
-		.more-works {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 10px;
-		}
-		.more-works .paper {
-			aspect-ratio: 4 / 3;
-		}
-		.more-works b {
-			font-size: 0.88rem;
-		}
-		.more-works small {
-			font-size: 0.8rem;
 		}
 		.paper {
 			aspect-ratio: 1;

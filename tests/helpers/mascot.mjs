@@ -3,7 +3,7 @@
 export const logInit = (page) =>
 	page.addInitScript(() => {
 		window.__log = [];
-		const CLS = ['go', 'nod', 'hi', 'duck'];
+		const CLS = ['go', 'nod', 'hi', 'duck', 'mv-jump', 'mv-sway', 'mv-spin', 'mv-peek', 'mv-float', 'mv-breathe', 'mv-walk', 'mv-blink', 'mv-grow', 'mv-heartup', 'mv-bow', 'mv-door', 'mv-toss', 'mv-wave', 'mv-handstand', 'mv-look', 'mv-beat', 'mv-puff', 'mv-flip', 'mv-tumble', 'mv-roll', 'mv-lift', 'mv-march', 'mv-trot', 'mv-zoom'];
 		new MutationObserver((ms) => {
 			for (const m of ms) {
 				const t = m.target;

@@ -448,26 +448,3 @@ test('舊的「地面線」那一排不再出現在首頁', async ({ page }) => 
 	await page.goto('/');
 	expect(await page.locator('[data-line], .stage').count()).toBe(0);
 });
-
-for (const [vw, cols] of [[1280, 4], [390, 2], [320, 2]]) {
-	test(`首頁新畫收合區 ${vw} 寬：預設收合、點一下展開成 ${cols} 欄、圖都載入、不橫向溢出、再點收合`, async ({ page }) => {
-		await page.setViewportSize({ width: vw, height: 900 });
-		await page.goto('/');
-		const d = gallery(page).locator('details.more');
-		const items = d.locator('.more-works li');
-		await expect(items.first()).toBeHidden();
-		const s = d.locator('summary');
-		expect((await s.boundingBox()).height).toBeGreaterThanOrEqual(44);
-		await s.click();
-		await expect(items.first()).toBeVisible();
-		const n = await items.count();
-		await expect(s).toHaveText(`再看 ${n} 張新畫`);
-		for (const li of await items.all()) await li.scrollIntoViewIfNeeded();
-		await expect.poll(() => d.locator('img').evaluateAll((els) => els.filter((i) => i.complete && i.naturalWidth > 0).length), { timeout: 5000 }).toBe(n);
-		const xs = await items.evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().left)))]);
-		expect(xs.length).toBe(cols);
-		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-		await s.click();
-		await expect(items.first()).toBeHidden();
-	});
-}
