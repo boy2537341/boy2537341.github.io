@@ -27,6 +27,14 @@ const blog = defineCollection({
 			// 選填：「三句話看懂」，剛好三句。沒填就整塊不出現。（另一張卡會用同一個欄位產 llms.txt，欄位名與型別不要改）
 			summary: z.array(z.string().min(1)).length(3).optional(),
 			afterthought: z.string().min(1).optional(),
+			// 選填：這篇的短影音。id 是 YouTube 影片代號（11 碼）；cover 是直式封面（9:16），沒給就用這篇的小圖示。
+			// 文章頁標題旁放一張封面，按了才載入播放器。沒填就不顯示。
+			short: z
+				.object({
+					id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+					cover: image().optional(),
+				})
+				.optional(),
 		}),
 });
 
