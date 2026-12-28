@@ -11,6 +11,7 @@ import Mascot from '../components/Mascot.astro';
 import PostNav from '../components/PostNav.astro';
 import PostThumb from '../components/PostThumb.astro';
 import SeriesIcon from '../components/SeriesIcon.astro';
+import Short from '../components/Short.astro';
 import { LANG, SITE_TITLE } from '../consts';
 import { SHOW_POST_HEAD_ICON } from '../data/layout';
 import { SERIES } from '../data/series';
@@ -23,7 +24,7 @@ type Props = CollectionEntry<'blog'>['data'] & {
 	ogArticleId?: string;
 };
 
-const { title, description, pubDate, updatedDate, heroImage, shareImage, tags, conclusion, afterthought, series, icon, summary, toc = [], readMinutes, ogArticleId } = Astro.props;
+const { title, description, pubDate, updatedDate, heroImage, shareImage, tags, conclusion, afterthought, series, icon, summary, short, toc = [], readMinutes, ogArticleId } = Astro.props;
 // 標題左邊那張小圖：關掉就回到沒有圖的版面
 const headIcon = SHOW_POST_HEAD_ICON ? icon : undefined;
 const s = series ? SERIES[series] : undefined;
@@ -48,7 +49,8 @@ const s = series ? SERIES[series] : undefined;
 	<body>
 		<Header />
 		<main class="art">
-			<article>
+			<article class:list={[short && 'has-short']}>
+				{short && <span class="short-gap" aria-hidden="true" />}
 				<header class="post-head">
 					<p class="meta">
 						{
@@ -74,6 +76,7 @@ const s = series ? SERIES[series] : undefined;
 						{headIcon && <PostThumb icon={headIcon} series={series} />}
 						<h1>{title}</h1>
 					</div>
+					{short && <Short id={short.id} title={title} cover={short.cover} icon={icon} series={series} />}
 					<ConclusionMark value={conclusionOf({ series, conclusion })} />
 					{
 						summary && (
@@ -232,6 +235,34 @@ const s = series ? SERIES[series] : undefined;
 	}
 	.post-head {
 		margin: 0.6rem 0 1.2rem;
+	}
+	/* 有短影音的文章：文章欄夠寬時，封面排在標題右邊。.short-gap 是一塊看不見的浮動空位，
+	   讓右邊用滿欄寬的元件（架構圖）不會壓到封面；封面本身由 Short 元件用絕對定位放上去 */
+	.has-short {
+		position: relative;
+		container: post / inline-size;
+	}
+	.short-gap {
+		display: none;
+	}
+	@container post (width >= 952px) {
+		.short-gap {
+			--w: 160px;
+			display: block;
+			float: right;
+			box-sizing: content-box;
+			width: var(--w);
+			aspect-ratio: 9 / 16;
+			margin: 0.6rem calc(100% - var(--measure) - 32px - var(--w)) 0 32px;
+			padding-bottom: 76px;
+			visibility: hidden;
+		}
+		.has-short:has(:global(.short.on)) .short-gap {
+			--w: max(200px, min(100% - var(--measure) - 56px, 300px, 70vh * 9 / 16));
+		}
+		.has-short .prose > :global(.arch-story) {
+			clear: right;
+		}
 	}
 	/* 這篇的開頭圖（和列表、首頁卡片同一張）排在標題左邊 */
 	.ttl.has-pic {

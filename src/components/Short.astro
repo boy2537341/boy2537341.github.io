@@ -1,0 +1,229 @@
+---
+// 文章的短影音：先放一張封面，按了才載入 YouTube 播放器（還沒按之前不連 YouTube）。
+// 手機是標題下面一條；文章欄夠寬時排在標題右邊（位置由 BlogPost 的 .has-short／.short-gap 留出來）。
+// 沒有 JavaScript 時，封面就是一條到 YouTube 的連結。
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import type { SeriesId } from '../data/series';
+import type { PostIconKey } from './icons';
+import PostThumb from './PostThumb.astro';
+
+interface Props {
+	// YouTube 影片代號（11 碼）
+	id: string;
+	// 文章標題
+	title: string;
+	// 封面（直式 9:16）；沒給就用這篇的小圖示
+	cover?: ImageMetadata;
+	icon?: PostIconKey;
+	series?: SeriesId;
+}
+const { id, title, cover, icon, series } = Astro.props;
+const watch = `https://www.youtube.com/shorts/${id}`;
+---
+
+<section class="short" aria-label="這篇的短影音" data-short={id} data-title={`短影音：${title}`}>
+	<a class="cover" href={watch} aria-label={`播放短影音：${title}（先看短影音，按了才連 YouTube）`} data-short-cover>
+		<span class="pic">
+			{
+				cover ? (
+					<Image src={cover} alt="" width={400} height={711} loading="eager" />
+				) : (
+					<span class="plain">
+						<PostThumb icon={icon} series={series} />
+					</span>
+				)
+			}
+		</span>
+		<span class="play" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="24" height="24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"></path></svg>
+		</span>
+		<span class="say"><b>先看短影音</b><small>按了才連 YouTube</small></span>
+	</a>
+	<p class="out"><a href={watch} target="_blank" rel="noopener">到 YouTube 看</a></p>
+</section>
+
+<script>
+	for (const box of document.querySelectorAll<HTMLElement>('[data-short]')) {
+		const link = box.querySelector('[data-short-cover]');
+		if (!link) continue;
+		// 有 JavaScript：連結換成按鈕，按了才把播放器放進來
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		for (const a of link.attributes) if (a.name !== 'href') btn.setAttribute(a.name, a.value);
+		btn.append(...link.childNodes);
+		link.replaceWith(btn);
+		btn.addEventListener('click', () => {
+			const f = document.createElement('iframe');
+			f.src = `https://www.youtube-nocookie.com/embed/${box.dataset.short}?autoplay=1&playsinline=1&rel=0`;
+			f.title = box.dataset.title ?? '短影音';
+			f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+			f.allowFullscreen = true;
+			f.referrerPolicy = 'strict-origin-when-cross-origin';
+			box.classList.add('on');
+			btn.replaceWith(f);
+			f.focus({ preventScroll: true });
+			f.scrollIntoView({ block: 'nearest' });
+		});
+	}
+</script>
+
+<style>
+	.short {
+		margin: 14px 0;
+	}
+	.cover {
+		display: grid;
+		grid-template-columns: 64px minmax(0, 1fr) 44px;
+		gap: 0 14px;
+		align-items: center;
+		width: 100%;
+		padding: 7px 14px 7px 7px;
+		border: 1.5px solid var(--line);
+		border-radius: 14px;
+		background: var(--card);
+		color: var(--ink);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.cover:hover {
+		border-color: var(--acc);
+		text-decoration: none;
+	}
+	.cover:focus-visible {
+		outline: 3px solid var(--acc);
+		outline-offset: 3px;
+	}
+	.pic {
+		position: relative;
+		grid-area: 1 / 1;
+		display: block;
+		height: 80px;
+		overflow: hidden;
+		border-radius: 8px;
+		background: var(--tag);
+	}
+	.pic img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: 50% 62%;
+	}
+	:global(:root[data-read='night']) .pic {
+		box-shadow: 0 0 0 1px var(--line);
+	}
+	:global(:root[data-read='night']) .pic img {
+		filter: brightness(0.84);
+	}
+	.plain {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		padding: 0 6px;
+	}
+	.plain :global(.thumb) {
+		width: 48px;
+	}
+	.say {
+		grid-area: 1 / 2;
+		line-height: 1.5;
+	}
+	.say b,
+	.say small {
+		display: block;
+	}
+	.say b {
+		font-family: var(--disp);
+		font-size: 17px;
+	}
+	.say small {
+		color: var(--soft);
+		font-size: 13px;
+	}
+	.play {
+		grid-area: 1 / 3;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		background: var(--acc-text);
+		color: var(--bg);
+	}
+	/* 播放器出來之後才有「到 YouTube 看」 */
+	.out {
+		display: none;
+		margin: 6px 0 0;
+		font-size: 14px;
+		text-align: center;
+	}
+	.on .out {
+		display: block;
+	}
+	.short :global(iframe) {
+		display: block;
+		width: max(200px, min(100%, 320px, 39.375svh));
+		aspect-ratio: 9 / 16;
+		margin: 0 auto;
+		border: 0;
+		border-radius: 14px;
+		background: var(--term-bg);
+		scroll-margin: 112px 0 12px;
+	}
+	/* 文章欄夠寬：直式封面排在標題右邊（container 由 BlogPost 的 .has-short 定義） */
+	@container post (width >= 952px) {
+		.short {
+			position: absolute;
+			top: 0.6rem;
+			left: calc(var(--measure) + 32px);
+			width: 160px;
+			margin: 0;
+		}
+		.short.on {
+			width: max(200px, min(100% - var(--measure) - 56px, 300px, 70vh * 9 / 16));
+		}
+		.short :global(iframe) {
+			width: 100%;
+		}
+		.cover {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 8px;
+			padding: 0;
+			border: 0;
+			background: none;
+			text-align: center;
+		}
+		.pic {
+			height: auto;
+			aspect-ratio: 9 / 16;
+			border: 1.5px solid var(--line);
+			border-radius: 14px;
+			background: var(--card);
+		}
+		.cover:hover .pic {
+			border-color: var(--acc);
+		}
+		.plain {
+			inset: 0 0 60px;
+		}
+		.plain :global(.thumb) {
+			width: 104px;
+		}
+		.play {
+			z-index: 1;
+			grid-area: 1 / 1;
+			place-self: end center;
+			margin-bottom: 14px;
+		}
+		.say {
+			grid-area: 2 / 1;
+		}
+		.say b {
+			font-size: 15px;
+		}
+	}
+</style>
