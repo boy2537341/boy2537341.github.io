@@ -1,7 +1,7 @@
 ---
-// 頁尾：署名、LinkedIn、Threads、RSS。「抽一篇舊的」搬到文章列表頁上方（LuckyPick.astro）。
+// 頁尾：署名、LinkedIn、Threads、YouTube、RSS。「抽一篇舊的」搬到文章列表頁上方（LuckyPick.astro）。
 import { CHARACTERS_PATH, CREDIT, CREDIT_LINK } from '../data/mascots';
-import { AUTHOR, CLAUDE_PROFILE_URL, LINKEDIN_URL, THREADS_URL } from '../consts';
+import { AUTHOR, CLAUDE_PROFILE_URL, LINKEDIN_URL, THREADS_URL, YOUTUBE_URL } from '../consts';
 const year = new Date().getFullYear();
 ---
 
@@ -10,6 +10,7 @@ const year = new Date().getFullYear();
 		<span>&copy; {year} {AUTHOR}</span>
 		<a href={LINKEDIN_URL} target="_blank" rel="noopener">LinkedIn</a>
 		<a href={THREADS_URL} target="_blank" rel="noopener">Threads</a>
+		<a href={YOUTUBE_URL} target="_blank" rel="noopener">YouTube</a>
 		<a href={CLAUDE_PROFILE_URL} target="_blank" rel="noopener">Claude</a>
 		<a href="/rss.xml">RSS</a>
 		<a href="/rights/">權利聲明</a>
