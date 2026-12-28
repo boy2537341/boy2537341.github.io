@@ -40,3 +40,29 @@ const phone = load(`${name}-phone`, 'ph');
 		{note && <small>{note}</small>}
 	</figcaption>
 </figure>
+
+<style is:global>
+	/* 每家 AI 固定一個顏色：Claude 綠、OpenAI 藍（全站的 --fig-blue）、Google 橘紅；黃色是我 */
+	:root {
+		--fig-claude: #2f7d73;
+		--fig-google: #c4532d;
+		--fig-me: #ffd873;
+	}
+	:root[data-read='green'] {
+		--fig-claude: #2e7d55;
+		--fig-google: #bb4f2a;
+		--fig-me: #f8d980;
+	}
+	:root[data-read='night'] {
+		--fig-claude: #7fcf9c;
+		--fig-google: #f08d6b;
+		--fig-me: #d8ae55;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-read]) {
+			--fig-claude: #7fcf9c;
+			--fig-google: #f08d6b;
+			--fig-me: #d8ae55;
+		}
+	}
+</style>
