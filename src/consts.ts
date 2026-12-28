@@ -5,6 +5,7 @@ export const SITE_DESCRIPTION = '以前只能用想的事，現在跟 AI 動手�
 export const AUTHOR = '駱忠宇 Chung-Yu Luo';
 export const LINKEDIN_URL = 'https://www.linkedin.com/in/chungyuluo';
 export const THREADS_URL = 'https://www.threads.com/@g58787';
+export const YOUTUBE_URL = 'https://www.youtube.com/channel/UCKwYT8s0RT3YrjbNH1Ci2dA';
 export const CLAUDE_PROFILE_URL = 'https://claude.ai/u/chungyuluo';
 export const LANG = 'zh-Hant-TW';
 // Cloudflare Web Analytics 的站點代碼：本來就會出現在每一頁的原始碼裡，不是祕密。不用 cookie。
