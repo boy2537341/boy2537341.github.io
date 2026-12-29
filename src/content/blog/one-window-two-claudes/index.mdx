@@ -1,0 +1,96 @@
+---
+title: 我用講的，AI 也用講的回我
+description: 用講的輸入，手機鍵盤早就有了。對我來說差最多的，是能幫我做事的 AI 助理，也用講的回我，變成一來一回的互動。這篇寫我怎麼看這種助理，怎麼用 Claude Duet，還有它的缺點。
+pubDate: 2027-01-06
+draft: false
+shareImage: ./share.png
+tags: [AI 個人助理, 語音, 人機協作]
+series: trunk
+icon: relay
+summary:
+  - 差最多的，是能幫我做事的助理，也用講的回我。
+  - 以前看一大堆字，我最常打的是「繼續」。現在用講的可以溝通，就更清楚、更深入。
+  - 一件事要過兩層，額度用得快，要我同意的事也還是得自己來。但以這個效益來講，我願意花這個錢。
+---
+import DuetFigure from '../../../components/DuetFigure.astro';
+
+AI 一開始是我問一句，它寫一段。後來變成個人助理，會幫我做事。現在，這個助理也用講的回我。
+
+<DuetFigure name="trend" caption="AI 走過的三步，這是我的理解" />
+
+最近我看到好幾家都出了，像 Google 的 [Gemini](https://blog.google/innovation-and-ai/products/gemini-app/new-gemini-agent/)、OpenAI 的 [dots](https://openai.com/index/introducing-dots/)、Meta 的 [Muse](https://about.fb.com/news/2026/11/introducing-muse-ai-voice-expressive-avatars/)，還有 [Grok](https://grok.com/product/voice)（有些地區還用不到）。我覺得這應該也是趨勢。
+
+其他的我沒在用，所以這篇拿我在用的 [Claude Duet](https://claude.com/resources/articles/claude-duet) 來舉例。它手機上就能用，要付費方案。
+
+## 最大的差別，在它怎麼回
+
+我把這種產品看成個人助理的進階版，用語音一來一回互動。
+
+用講的輸入不是新東西。講話變成文字再送進去，手機內建的鍵盤就有了。
+
+我覺得差最多的，是回覆那一端。能幫我做事的助理，回覆從一大堆文字變成語音，變成一來一回的互動。重要的動作，它會先問過我。
+
+<DuetFigure name="reply" caption="三種跟 AI 助理互動的方式，差別在最後一格" />
+
+## 以前我自己看一大堆
+
+我原本就想要一個個人助理。一開始是用 Telegram，一個傳訊息的 App，接到家裡的 AI。現在很少在上面跟 AI 講話了，直接用 Duet。
+
+我在電腦上用的是 [Claude Code](https://code.claude.com/docs)，一個只有文字的視窗。我都用打的，它回我的大多是一大堆字。
+
+所以以前是這樣：看一大堆，打字。再看一大堆，再打。我最常打的，是「繼續」。
+
+這是我最有感的地方。現在是 Duet 先幫我看，跟我確認。用講的可以溝通，就可以更清楚、更深入。
+
+<DuetFigure name="confirm" caption="以前和現在 · 藍色是 Duet，黃色是我" />
+
+打字的時候，人會懶，字就隨便打，AI 反而會誤解那個意思。用講的一來一回，反而變成一種練習：把我想要的表達清楚，然後完整地告訴它。
+
+<p class="note-s">註：用講的比打字快多少，我沒有量過。</p>
+
+## 它會先問清楚，再去做
+
+因為是一來一回，它可以先追問我要什麼，再動手。
+
+12月22號晚上，我想要一個看得懂的進度總覽。我講完一段，Duet 正要送出去，我說：「你要先了解我的需求，跟我討論清楚，再送過去。」
+
+它才先把聽懂的講一遍，再問我：打開這個總覽，第一眼最想知道什麼？
+
+溝通起來，比較像人跟人之間的方式。
+
+## 我講完，誰去做
+
+真的動手的，是家裡電腦上的 Claude Code，我叫它「調度員」。Duet 會去讀它的紀錄，幫我追進度，看卡在哪、該怎麼辦，再回來講給我聽。
+
+<DuetFigure name="roles" caption="三邊的分工" />
+
+12月21號，老婆看了我的網站，說很像字典。我把這句話轉給 Duet，它給我一份設計稿，我說可以，交給調度員，當天晚上就換好了。
+
+這中間我看得到它在做什麼。交代的事會變成一張張任務，像一份共用的待辦清單，做好了，或要我決定，它會來跟我說。
+
+做出來的東西，像稿子、圖、網頁，我可以先看預覽。哪裡要改，直接跟它講，改好再看一次。我說可以，才往下走。
+
+像公開、花錢、刪資料這些，一定要我自己說好。
+
+## 一支手機，看兩邊
+
+有些東西還是要用看的，手機上兩邊都看得到。
+
+<DuetFigure name="both" caption="互動頁面和遠端操作" />
+
+- **互動頁面。** Duet 做好的稿子和圖，手機點開就能看。這篇的預覽也是這樣看的。
+- **遠端操作。** 用手機打開調度員的視窗，看它做到哪。電腦要開著，那個視窗也不能關。怎麼開，[Remote Control 的官方說明](https://code.claude.com/docs/en/remote-control)寫得很清楚。
+
+## 缺點，和值不值得
+
+<DuetFigure name="open" caption="到 12月29號為止的缺點" />
+
+- **額度用得快。** 這是最大的缺點，用量很貴。因為一件事要過兩層：Duet 一層，調度員一層。
+- **要我同意的事，還是得自己來。** 像剛剛說的那幾種，要我自己打字，或按按鈕。
+
+但以這個效益來講是可以的，我願意花這個錢。
+
+## 想自己研究的話
+
+- **Claude Duet 怎麼開始用：** [官方說明](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet)
+- **問不同家的 AI：** 我的上一篇〈[重要的事，我不只問一個 AI](https://chungyuluo.com/blog/multi-llm-discussion/)〉
