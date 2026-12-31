@@ -52,6 +52,12 @@ test('壓測那篇有掛短影音和封面', () => {
 	assert.match(fm, /\nshort:\n {2}id: 2n3l1_mbrZg\n {2}cover: \.\/short-cover\.png\n/);
 });
 
+test('照片那篇有掛短影音和封面', () => {
+	const mdx = read('src/content/blog/nas-family-photos-ai/index.mdx');
+	const fm = mdx.slice(0, mdx.indexOf('\n---', 4));
+	assert.match(fm, /\nshort:\n {2}id: 4pUSXTHodpk\n {2}cover: \.\/short-cover\.png\n/);
+});
+
 test('版面只在有短影音的文章留位置', () => {
 	const layout = read('src/layouts/BlogPost.astro');
 	assert.match(layout, /<article class:list=\{\[short && 'has-short'\]\}>/);
