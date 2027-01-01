@@ -36,14 +36,14 @@ test('影片代號只收 11 碼的 YouTube 代號', () => {
 	const m = cfg.match(/id: z\.string\(\)\.regex\((\/.+?\/)\)/);
 	assert.ok(m, '內容欄位要有 short.id 的格式檢查');
 	const re = new RegExp(m[1].slice(1, -1));
-	assert.ok(re.test('cBJc9R2Hp8I'));
-	for (const bad of ['', 'abc', 'cBJc9R2Hp8I1', 'cBJc9R2Hp8/', 'https://youtu.be/cBJc9R2Hp8I', 'cBJc9R2Hp8I?x=1']) assert.ok(!re.test(bad), bad);
+	assert.ok(re.test('tZHMBT6eVZI'));
+	for (const bad of ['', 'abc', 'tZHMBT6eVZI1', 'tZHMBT6eVZ/', 'https://youtu.be/tZHMBT6eVZI', 'tZHMBT6eVZI?x=1']) assert.ok(!re.test(bad), bad);
 });
 
 test('多模型討論那篇有掛短影音和封面', () => {
 	const mdx = read('src/content/blog/multi-llm-discussion/index.mdx');
 	const fm = mdx.slice(0, mdx.indexOf('\n---', 4));
-	assert.match(fm, /\nshort:\n {2}id: cBJc9R2Hp8I\n {2}cover: \.\/short-cover\.png\n/);
+	assert.match(fm, /\nshort:\n {2}id: tZHMBT6eVZI\n {2}cover: \.\/short-cover\.png\n/);
 });
 
 test('壓測那篇有掛短影音和封面', () => {
